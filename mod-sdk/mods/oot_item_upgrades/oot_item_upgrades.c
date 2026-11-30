@@ -187,7 +187,8 @@ static void ApplyKokiri(SaveContext* s, u16 l) {
 static void ApplyMaster(SaveContext* s, u16 l) {
     bool first = l && !OwnSword(s, EQUIP_INV_SWORD_MASTER);
     SwordOwned(s, EQUIP_INV_SWORD_MASTER, l > 0);
-    if (first) {
+    // Child Link never holds it: the age swap equips it the first time he grows up.
+    if (first && s->linkAge == LINK_AGE_ADULT) {
         s->equips.buttonItems[0] = ITEM_SWORD_MASTER;
         s->equips.equipment = (s->equips.equipment & ~15) | EQUIP_VALUE_SWORD_MASTER;
     }
