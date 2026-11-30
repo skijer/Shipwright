@@ -387,9 +387,9 @@ static void RegisterSong(void) {
     Z64Items_SetPlacement(&song, SOH_ITEM_PAGE_QUEST_VANILLA + 1, MM_SONG_PAGE_CELL, 0);
     song.getItemEntry.drawFunc = DrawSongGetItem;
     Z64Items_SetTextbox(
-        &song, "You learned the %rCommand Melody%w!&Play it to control a nearby&companion. Target one to choose.^"
+        &song, "You learned the&%rCommand Melody%w!&Play it to control a nearby&companion. Target one to choose.^"
                "%b\x9F %y\xA7 %b\x9F %y\xA8 %b\x9F %y\xA7 %b\x9F %y\xA8%w^"
-               "Use the Stick to move, %b\x9F%w to jump,&and %g\xA0%w to attack. Press %y\xA5%w&to return to Link.");
+               "Use the Stick to move,&%b\x9F%w to jump and %g\xA0%w to attack.&Press %y\xA5%w to return to Link.");
     Z64Items_SetPauseText(
         &song,
         "%rCommand Melody&%b\x9F %y\xA7 %b\x9F %y\xA8 %b\x9F %y\xA7 %b\x9F %y\xA8%w&Control a nearby companion.");

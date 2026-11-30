@@ -216,8 +216,8 @@ static void RegisterChateau(void) {
     Z64Items_SetButtons(&item, SOH_CUSTOM_ITEM_C_BUTTON | SOH_CUSTOM_ITEM_DPAD);
     Z64Items_SetPlacement(&item, 0, 23, 1);
     item.getItemEntry.drawFunc = DrawChateauBottle;
-    Z64Items_SetTextbox(&item, "You got %rChateau Romani%w! Link's own cow supplies this special milk. It restores "
-                               "health and grants infinite magic until you fall.");
+    Z64Items_SetTextbox(&item, "You got %rChateau Romani%w!&Link's own cow supplies&this special milk.^"
+                               "It restores health and grants&infinite magic until you fall.");
     Z64Items_SetPauseText(&item, "%rChateau Romani&%wInfinite magic until death.&Wear %rRomani's Mask%w at the cow "
                                  "in Link's house.");
     Z64Items_SetAmmo(&item, ChateauAmmo);

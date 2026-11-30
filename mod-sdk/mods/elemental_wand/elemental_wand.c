@@ -407,8 +407,8 @@ static const char* const sRodPickupKeys[WAND_MODE_MAX] = {
 static const char* const sVariantNames[WAND_MODE_MAX] = { "sand", "tornado", "water", "meteor", "storm", "shadow" };
 static const char* const sRodTexts[WAND_MODE_MAX] = {
     "You got the %ySand Rod%w! Its&sand raises a road beneath&you.",
-    "You got the %gTornado Rod%w!&Start flight for %g12 MP%w. Move&"
-    "with the stick; %y\x9F%w boosts. %y\xA0%w exits&with a jump slash.^Press the rod to rise higher.&"
+    "You got the %gTornado Rod%w!&Start flight for %g12 MP%w.&Move with the stick.^"
+    "%y\x9F%w boosts. %y\xA0%w exits with&a jump slash.^Press the rod to rise higher.&"
     "Boosting and rising spend your&flight timer faster.",
     "You got the %bWater Rod%w! Call&up a column of water.",
     "You got the %rMeteor Rod%w!&Create a meteor bomb in your&left hand and throw it ahead.",
