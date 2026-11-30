@@ -354,7 +354,9 @@ std::vector<Entry> Entries(uint8_t kind) {
             continue;
         }
         SOHCustomItemPlacement placement;
-        KaleidoItemManager_GetPlacement(definition->key, &placement);
+        if (!KaleidoItemManager_GetPlacement(definition->key, &placement)) {
+            continue;
+        }
         uint8_t itemKind = CustomItemRegistry_IsQuestPage(placement.page) ? SOH_LAYOUT_COLLECTABLES : SOH_LAYOUT_ITEMS;
         const auto defaultPlacement = sDefaults.find(definition->key);
         if (defaultPlacement != sDefaults.end()) {

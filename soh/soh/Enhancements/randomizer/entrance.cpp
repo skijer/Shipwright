@@ -37,7 +37,6 @@ void Entrance::SetCondition(ConditionFn newCondition) {
 }
 
 bool Entrance::GetConditionsMet() const {
-    auto ctx = Rando::Context::GetInstance();
     if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
         return RandoLogic_EvaluateEntrance(parentRegion, originalConnectedRegion, condition_str, condition_function);
     }
@@ -74,7 +73,6 @@ void Entrance::printAgeTimeAccess() {
 }
 
 bool Entrance::ConditionsMet(bool allAgeTimes) const {
-    auto ctx = Rando::Context::GetInstance();
     StartPerformanceTimer(PT_ENTRANCE_LOGIC);
     Region* parent = RegionTable(parentRegion);
     int conditionsMet = 0;

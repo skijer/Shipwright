@@ -2,7 +2,10 @@
 #include <fstream>
 #include <filesystem>
 #include <array>
+#include <chrono>
 #include <mutex>
+#include <thread>
+#include <utility>
 #ifdef _WIN32
 #include <io.h>
 #elif !defined(__SWITCH__) && !defined(__WIIU__)
@@ -94,7 +97,15 @@ bool SaveManager::WriteFileSafely(const std::filesystem::path& fileName, const s
     copy_file(tempFile.c_str(), fileName.c_str());
     std::filesystem::remove(tempFile, ec);
 #else
-    std::filesystem::rename(tempFile, fileName, ec);
+    // Fleet copies the save folder when it commits: a replace refused by its open handle is retried.
+    constexpr int kReplaceAttempts = 50;
+    for (int attempt = 0; attempt < kReplaceAttempts; attempt++) {
+        std::filesystem::rename(tempFile, fileName, ec);
+        if (!ec) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     if (ec) {
         SPDLOG_ERROR("Failed to replace {}: {}", fileName.string(), ec.message());
         std::filesystem::remove(tempFile, ec);
@@ -698,7 +709,10 @@ void SaveManager::StartupCheckAndInitMeta(int fileNum) {
             s16 minor = statsBlock.value("buildVersionMinor", 0);
             s16 patch = statsBlock.value("buildVersionPatch", 0);
             // block loading outdated rando save
-            if (!(major == gBuildVersionMajor && minor == gBuildVersionMinor && patch == gBuildVersionPatch)) {
+            const bool isCurrentBuild =
+                major == gBuildVersionMajor && minor == gBuildVersionMinor && patch == gBuildVersionPatch;
+            // Fleet checks a hosted save against its own seed: renamed, the slot would empty and this game restart.
+            if (!isCurrentBuild && !FleetGame_IsHosted()) {
                 std::string newFileName =
                     Ship::Context::GetPathRelativeToAppDirectory("Save") +
                     ("/file" + std::to_string(fileNum + 1) + "-" + std::to_string(GetUnixTimestamp()) + ".bak");
@@ -1389,6 +1403,7 @@ void SaveManager::LoadFile(int fileNum) {
     std::filesystem::path fileName = GetFileName(fileNum);
     assert(std::filesystem::exists(fileName));
     InitFile(false);
+    hasLoadFailed = false;
 
     std::ifstream input(fileName);
 
@@ -1451,6 +1466,12 @@ void SaveManager::LoadFile(int fileNum) {
         GameInteractor::Instance->ExecuteHooks<GameInteractor::OnLoadFile>(fileNum);
     } catch ([[maybe_unused]] const std::exception& e) {
         input.close();
+        hasLoadFailed = true;
+        // Fleet restores a slot from its committed snapshot: renamed, the save would look missing and start over.
+        if (FleetGame_IsHosted()) {
+            SPDLOG_ERROR("[Fleet] {} could not be loaded and was left in place: {}", fileName.string(), e.what());
+            return;
+        }
         std::string newFileName =
             Ship::Context::GetPathRelativeToAppDirectory("Save") +
             ("/file" + std::to_string(fileNum + 1) + "-" + std::to_string(GetUnixTimestamp()) + ".bak");
@@ -1465,6 +1486,10 @@ void SaveManager::LoadFile(int fileNum) {
                                                              ".\nSave file corruption is suspected.\n" +
                                                              "The file has been renamed to prevent further issues.");
     }
+}
+
+bool SaveManager::TakeLoadFailure() {
+    return std::exchange(hasLoadFailed, false);
 }
 
 void SaveManager::ThreadPoolWait() {

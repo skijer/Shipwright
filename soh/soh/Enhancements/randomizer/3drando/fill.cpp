@@ -177,7 +177,6 @@ static void ValidateSphereZero(GetAccessibleLocationsStruct& gals) {
 // This function handles each possible exit
 void ProcessExits(Region* region, GetAccessibleLocationsStruct& gals, RandomizerGet ignore = RG_NONE,
                   bool stopOnBeatable = false, bool addToPlaythrough = false) {
-    auto ctx = Rando::Context::GetInstance();
     for (auto& exit : region->exits) {
         int16_t entranceIndex = exit.GetIndex();
         if (!logic->ACProcessUndiscoveredExits && logic->CalculatingAvailableChecks &&
@@ -407,7 +406,6 @@ bool AddCheckToLogic(LocationAccess& locPair, GetAccessibleLocationsStruct& gals
                      bool stopOnBeatable, Region* parentRegion, bool addToPlaythrough = false) {
     logic->CurrentCheckKey = locPair.GetLocation();
 
-    auto ctx = Rando::Context::GetInstance();
     StartPerformanceTimer(PT_LOCATION_LOGIC);
     RandomizerCheck loc = locPair.GetLocation();
     Rando::ItemLocation* location = ctx->GetItemLocation(loc);
@@ -515,13 +513,25 @@ void ProcessRegion(Region* region, GetAccessibleLocationsStruct& gals, Randomize
     PropagateTimeTravel(gals, ignore, stopOnBeatable, addToPlaythrough);
     for (size_t k = 0; k < region->locations.size(); k++) {
         if (AddCheckToLogic(region->locations[k], gals, ignore, stopOnBeatable, region, addToPlaythrough)) {
-            Rando::Context::GetInstance()->playthroughBeatable = true;
+            ctx->playthroughBeatable = true;
             logic->CurrentRegionKey = previousRegionKey;
             return;
         }
     }
 
     logic->CurrentRegionKey = previousRegionKey;
+}
+
+static std::vector<bool> MarkLocations(const std::vector<RandomizerCheck>& locations) {
+    std::vector<bool> marked;
+    if (locations.empty()) {
+        return marked;
+    }
+    marked.resize(static_cast<size_t>(*std::max_element(locations.begin(), locations.end())) + 1);
+    for (RandomizerCheck location : locations) {
+        marked[location] = true;
+    }
+    return marked;
 }
 
 // Return any of the targetLocations that are accessible in logic
@@ -561,16 +571,12 @@ std::vector<RandomizerCheck> ReachabilitySearch(const std::vector<RandomizerChec
             ProcessRegion(RegionTable(gals.regionPool[i]), gals, ignore);
         }
     } while (gals.logicUpdated);
-    std::erase_if(gals.accessibleLocations, [&targetLocations, ctx, calculatingAvailableChecks](RandomizerCheck loc) {
+    const std::vector<bool> isTarget = MarkLocations(targetLocations);
+    std::erase_if(gals.accessibleLocations, [&isTarget, &ctx, calculatingAvailableChecks](RandomizerCheck loc) {
         if (ctx->GetItemLocation(loc)->GetPlacedRandomizerGet() != RG_NONE && !calculatingAvailableChecks) {
             return false;
         }
-        for (RandomizerCheck allowedLocation : targetLocations) {
-            if (loc == allowedLocation) {
-                return false;
-            }
-        }
-        return true;
+        return static_cast<size_t>(loc) >= isTarget.size() || !isTarget[loc];
     });
     return gals.accessibleLocations;
 }

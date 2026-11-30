@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <spdlog/spdlog.h>
 #include "soh/SaveManager.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/randomizer/SeedContext.h"
@@ -128,6 +129,12 @@ void Change(Chain& c, SOHRandoInfBank bank, SaveContext* save, bool add, uint16_
     applying = true;
     c.apply(save, Level(c, bank, save));
     applying = false;
+}
+// The save's copies only move through these entry points: logged, so a duplicate names the path that added it.
+void LogSaveChange(const Chain& c, const char* source, bool add) {
+    const auto& counter = c.counters[SOH_RANDO_INF_SAVE];
+    SPDLOG_INFO("[ProgressiveItems] {} {} by {}: copies {}, level {}", c.key, add ? "raised" : "lowered", source,
+                counter.copies, Level(c, SOH_RANDO_INF_SAVE, &gSaveContext));
 }
 void Reset(bool) {
     for (auto& [_, c] : chains) {
@@ -270,6 +277,7 @@ bool ProgressiveItems_ReceiveCustom(const char* key) {
         return false;
     }
     Change(*c, SOH_RANDO_INF_SAVE, &gSaveContext, true, floor);
+    LogSaveChange(*c, "custom receive", true);
     return true;
 }
 bool ProgressiveItems_GiveVanilla(uint16_t item) {
@@ -280,6 +288,7 @@ bool ProgressiveItems_GiveVanilla(uint16_t item) {
         for (const auto& a : c.aliases) {
             if (a.vanillaItem == item) {
                 Change(c, SOH_RANDO_INF_SAVE, &gSaveContext, true, a.firstLevel);
+                LogSaveChange(c, "Item_Give", true);
                 return true;
             }
         }
@@ -296,6 +305,7 @@ bool ProgressiveItems_GiveRando(int32_t item) {
         return false;
     }
     Change(*c, SOH_RANDO_INF_SAVE, &gSaveContext, true, floor);
+    LogSaveChange(*c, "randomizer give", true);
     return true;
 }
 bool ProgressiveItems_ApplyLogic(int32_t item, Rando::Logic* logic, bool state) {
@@ -308,7 +318,11 @@ bool ProgressiveItems_ApplyLogic(int32_t item, Rando::Logic* logic, bool state) 
         return false;
     }
     SaveContext* save = logic->GetSaveContext();
-    Change(*c, save == &gSaveContext ? SOH_RANDO_INF_SAVE : SOH_RANDO_INF_LOGIC, save, state, floor);
+    const bool isLiveSave = save == &gSaveContext;
+    Change(*c, isLiveSave ? SOH_RANDO_INF_SAVE : SOH_RANDO_INF_LOGIC, save, state, floor);
+    if (isLiveSave) {
+        LogSaveChange(*c, "logic on the live save", state);
+    }
     return true;
 }
 bool ProgressiveItems_HasLogicItem(int32_t item, Rando::Logic* logic, bool* result) {

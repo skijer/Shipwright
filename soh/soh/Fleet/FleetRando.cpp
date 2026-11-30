@@ -21,6 +21,7 @@ extern std::shared_ptr<SohMenu> mSohMenu;
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
@@ -202,9 +203,11 @@ bool FillConfinedItemsWithOwnPieces(EntranceLayout layout) {
         return FillConfinedItemsWithLayout(layout);
     }
     auto ctx = Rando::Context::GetInstance();
-    constexpr std::array<RandomizerSettingKey, 3> kTriggerCounts = { RSK_RAINBOW_BRIDGE_TRIFORCE_COUNT,
-                                                                     RSK_GBK_TRIFORCE_COUNT,
-                                                                     RSK_GANONS_SOUL_TRIFORCE_COUNT };
+    // A combo hunt's goal counts both games' pieces; Ship alone only holds its share.
+    constexpr std::array<RandomizerSettingKey, 4> kTriggerCounts = {
+        RSK_RAINBOW_BRIDGE_TRIFORCE_COUNT, RSK_GBK_TRIFORCE_COUNT, RSK_GANONS_SOUL_TRIFORCE_COUNT,
+        RSK_WINCON_TRIFORCE_COUNT
+    };
     const uint8_t ownPieces = static_cast<uint8_t>(sComboOptions.pieces);
     std::array<uint8_t, kTriggerCounts.size()> combinedCounts = {};
     for (size_t index = 0; index < kTriggerCounts.size(); index++) {
@@ -742,17 +745,24 @@ char* FleetRando_DumpStaticData(void) {
     return CopyString(dump.dump());
 }
 
+static void ApplyOwnedItem(const std::string& name) {
+    auto item = Rando::StaticData::itemNameToEnum.find(name);
+    if (item != Rando::StaticData::itemNameToEnum.end()) {
+        Rando::StaticData::RetrieveItem(item->second).ApplyEffect();
+    }
+}
+
+// Region access, locations and the starting inventory are reset by the search itself.
 void FleetRando_Reset(void) {
     auto ctx = Rando::Context::GetInstance();
     ctx->GetLogic()->Reset();
-    Regions::AccessReset();
-    ctx->LocationReset();
     ctx->ItemReset();
     for (const auto& [rc, price] : sPrices) {
         ctx->GetItemLocation(rc)->SetCustomPrice(price);
     }
-    ApplyStartingInventory();
-    FleetRando_SetOwnedItems(nlohmann::json(sFleetStartingItems).dump().c_str());
+    for (const std::string& name : sFleetStartingItems) {
+        ApplyOwnedItem(name);
+    }
 }
 
 void FleetRando_SetOwnedItems(const char* itemsJson) {
@@ -764,32 +774,79 @@ void FleetRando_SetOwnedItems(const char* itemsJson) {
         return;
     }
     for (const nlohmann::json& name : items) {
-        auto item = Rando::StaticData::itemNameToEnum.find(name.get<std::string>());
-        if (item != Rando::StaticData::itemNameToEnum.end()) {
-            Rando::StaticData::RetrieveItem(item->second).ApplyEffect();
-        }
+        ApplyOwnedItem(name.get<std::string>());
     }
 }
 
-char* FleetRando_GetReachableChecks(void) {
-    auto ctx = Rando::Context::GetInstance();
+static std::vector<RandomizerCheck> SearchReachableChecks() {
     std::vector<RandomizerCheck> reachable;
     try {
         FleetCrossDungeonSearch crossRoutes;
-        reachable = ReachabilitySearch(ctx->allLocations);
+        reachable = ReachabilitySearch(Rando::Context::GetInstance()->allLocations);
     } catch (const std::exception& e) {
         SPDLOG_ERROR("[Fleet] Ship could not search the cross-game routes: {}", e.what());
     }
     Region* portal = RegionTable(RR_MARKET_MASK_SHOP);
     sPortalOpen = portal->Child() || portal->Adult();
-    nlohmann::json names = nlohmann::json::array();
-    for (RandomizerCheck rc : reachable) {
-        const std::string& name = Rando::StaticData::GetLocation(rc)->GetName();
-        if (!name.empty()) {
-            names.push_back(name);
+    return reachable;
+}
+
+// Escapes exactly as nlohmann's dump() does, so the reply stays byte-identical.
+static void AppendJsonString(std::string& json, const std::string& text) {
+    json += '"';
+    for (const char c : text) {
+        switch (c) {
+            case '"':
+                json += "\\\"";
+                break;
+            case '\\':
+                json += "\\\\";
+                break;
+            case '\b':
+                json += "\\b";
+                break;
+            case '\f':
+                json += "\\f";
+                break;
+            case '\n':
+                json += "\\n";
+                break;
+            case '\r':
+                json += "\\r";
+                break;
+            case '\t':
+                json += "\\t";
+                break;
+            default:
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    char escaped[8];
+                    snprintf(escaped, sizeof(escaped), "\\u%04x", static_cast<unsigned char>(c));
+                    json += escaped;
+                } else {
+                    json += c;
+                }
+                break;
         }
     }
-    return CopyString(names.dump());
+    json += '"';
+}
+
+char* FleetRando_GetReachableChecks(void) {
+    const std::vector<RandomizerCheck> reachable = SearchReachableChecks();
+    std::string names = "[";
+    names.reserve(reachable.size() * 40);
+    for (RandomizerCheck rc : reachable) {
+        const std::string& name = Rando::StaticData::GetLocation(rc)->GetName();
+        if (name.empty()) {
+            continue;
+        }
+        if (names.size() > 1) {
+            names += ',';
+        }
+        AppendJsonString(names, name);
+    }
+    names += ']';
+    return CopyString(names);
 }
 
 bool FleetRando_PlaceItem(const char* check, const char* item) {

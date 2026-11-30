@@ -6,6 +6,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <fleet/rando/CrossDungeonCatalogue.h>
@@ -26,6 +27,7 @@ constexpr int kShip = 0;
 HostState sState(kShip);
 std::map<int32_t, RandomizerRegion> sRegions;
 std::map<int32_t, int32_t> sNativeOverrides;
+std::unordered_map<const Rando::Entrance*, RandomizerRegion> sReroutes;
 bool sSearching = false;
 
 std::map<int32_t, int32_t> ActiveNativeOverrides() {
@@ -67,19 +69,33 @@ int32_t ResolvedIndex(const Rando::Entrance& entrance) {
     return ResolveNativeIndex(index, replacement != nullptr ? replacement->GetIndex() : index, sNativeOverrides);
 }
 
-RandomizerRegion RerouteDuringSearch(const Rando::Entrance& entrance, RandomizerRegion native) {
-    if (!sSearching) {
-        return native;
-    }
-    const Route* route = sState.Lookup(entrance.GetIndex(), ResolvedIndex(entrance));
-    if (route == nullptr) {
-        return native;
-    }
-    if (route->to.game != kShip) {
+RandomizerRegion RouteDestination(const Route& route) {
+    if (route.to.game != kShip) {
         return RR_NONE;
     }
-    auto region = sRegions.find(route->to.index);
+    auto region = sRegions.find(route.to.index);
     return region == sRegions.end() ? RR_NONE : region->second;
+}
+
+// Assumes IndexRegions ran and the root arrivals are attached, so every exit the search can take is indexed.
+void IndexReroutes() {
+    sReroutes.clear();
+    for (const Region& region : areaTable) {
+        for (const Rando::Entrance& exit : region.exits) {
+            const Route* route = sState.Lookup(exit.GetIndex(), ResolvedIndex(exit));
+            if (route != nullptr) {
+                sReroutes.emplace(&exit, RouteDestination(*route));
+            }
+        }
+    }
+}
+
+RandomizerRegion RerouteDuringSearch(const Rando::Entrance& entrance, RandomizerRegion native) {
+    if (!sSearching || sReroutes.empty()) {
+        return native;
+    }
+    auto reroute = sReroutes.find(&entrance);
+    return reroute == sReroutes.end() ? native : reroute->second;
 }
 
 // Returns the setting to restore, if it changed.
@@ -389,6 +405,7 @@ void FleetCrossDungeon_Reset() {
     sState = HostState(kShip);
     sRegions.clear();
     sNativeOverrides.clear();
+    sReroutes.clear();
     sSearching = false;
     Rando::SetConnectedRegionOverride(nullptr);
 }
@@ -456,12 +473,14 @@ FleetCrossDungeonSearch::FleetCrossDungeonSearch() : mPreviousSearching(sSearchi
             root->exits.back().SetParentRegion(RR_ROOT);
             mAddedArrivals++;
         }
+        IndexReroutes();
     }
     sSearching = true;
 }
 
 FleetCrossDungeonSearch::~FleetCrossDungeonSearch() {
     sSearching = mPreviousSearching;
+    sReroutes.clear();
     Region* root = RegionTable(RR_ROOT);
     for (; mAddedArrivals > 0; mAddedArrivals--) {
         root->exits.pop_back();

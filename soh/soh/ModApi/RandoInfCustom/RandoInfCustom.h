@@ -31,11 +31,13 @@ void RandoInfCustom_SetByKey(const char* key, bool state);
 #ifdef __cplusplus
 }
 
+#include <functional>
 #include <string>
 #include <vector>
 
 void RandoInfCustom_Init();
 std::vector<std::string> RandoInfCustom_ListSet();
+void RandoInfCustom_DropKeys(const std::function<bool(const std::string&)>& shouldDrop);
 #endif
 
 #endif

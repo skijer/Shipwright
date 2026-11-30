@@ -388,8 +388,12 @@ void CustomMessage::CleanString(std::string& str) const {
     }
 }
 
+// The textbox fits 216 px of text from R_TEXT_INIT_XPOS; an item icon indents every line by 32.
+constexpr size_t kLinePixelWidth = 216;
+constexpr size_t kItemIconIndent = 32;
+
 static size_t NextLineLength(const std::string* textStr, const size_t lastNewline, bool hasIcon = false) {
-    const size_t maxLinePixelWidth = hasIcon ? 200 : 216;
+    const size_t maxLinePixelWidth = hasIcon ? kLinePixelWidth - kItemIconIndent : kLinePixelWidth;
 
     size_t totalPixelWidth = 0;
     size_t currentPos = lastNewline;

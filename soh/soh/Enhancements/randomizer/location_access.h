@@ -33,7 +33,6 @@ class EventAccess {
     }
 
     bool ConditionsMet(SceneID scene) const {
-        auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
             return RandoLogic_EvaluateEvent(event, scene, condition_str, condition_function);
         }
@@ -90,7 +89,6 @@ class LocationAccess {
     }
 
     bool GetConditionsMet() const {
-        auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
             return HasCheckEnemySoul(location) &&
                    RandoLogic_EvaluateLocation(location, condition_str, condition_function);

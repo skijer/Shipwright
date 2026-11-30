@@ -5,8 +5,8 @@
 #include "soh/z_message_OTR.h"
 #include "soh/unbound/UnboundFactories.h"
 #include "soh/unbound/UnboundSchema.h"
-#include "soh/Fleet/FleetFieldTest.h"
 #include "soh/Fleet/FleetGame.h"
+#include "soh/ModApi/TestSpeed/TestSpeed.h"
 #include "OTRAudio.h"
 #include <algorithm>
 #include <atomic>
@@ -100,6 +100,7 @@
 #include "Enhancements/game-interactor/GameInteractor.h"
 #include "EmbedderBridge.h"
 #include "ModApi/ModApi.h"
+#include "ModApi/ModArchiveOrder.h"
 #include "ModApi/ModStore/ModStore.h"
 #include "ModApi/ModDialogs/ModDialogs.h"
 #include "Enhancements/randomizer/draw.h"
@@ -445,14 +446,10 @@ void OTRGlobals::InitRandoHeadless() {
         }
     }
     // The seed generator has no mod menu to mount the mods folder; like it, look in subfolders such as neistore.
-    std::error_code error;
-    auto entry = std::filesystem::recursive_directory_iterator(
-        Ship::Context::GetPathRelativeToAppDirectory("mods"),
-        std::filesystem::directory_options::follow_directory_symlink, error);
-    for (; !error && entry != std::filesystem::recursive_directory_iterator(); entry.increment(error)) {
-        const std::string extension = entry->path().extension().string();
-        if (entry->is_regular_file() && (extension == ".o2r" || extension == ".otr")) {
-            archives->AddArchive(entry->path().string());
+    for (const auto& file : ModArchiveOrder::ListFiles(Ship::Context::GetPathRelativeToAppDirectory("mods"))) {
+        const std::string extension = file.extension().string();
+        if (extension == ".o2r" || extension == ".otr") {
+            archives->AddArchive(file.string());
         }
     }
     SinkForeignGameArchives();
@@ -2230,8 +2227,8 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
     int original_fps = 60 / R_UPDATE_RATE;
     auto wnd = std::dynamic_pointer_cast<Fast::Fast3dWindow>(Ship::Context::GetRawInstance()->GetWindow());
 
-    const bool isTurboTest = FleetFieldTest_IsTurbo();
-    if (target_fps == 20 || original_fps > target_fps || isTurboTest) {
+    const bool isUncapped = TestSpeed_IsUncapped();
+    if (target_fps == 20 || original_fps > target_fps || isUncapped) {
         fps = original_fps;
     }
 
@@ -2252,9 +2249,9 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
     time -= fps;
 
     if (wnd != nullptr) {
-        // A turbo test presents every logic frame without waiting for the frame clock.
-        constexpr int kTurboTestFps = 2000;
-        wnd->SetTargetFps(isTurboTest ? kTurboTestFps : fps);
+        // An uncapped test run presents every logic frame without waiting for the frame clock.
+        constexpr int kUncappedFps = 2000;
+        wnd->SetTargetFps(isUncapped ? kUncappedFps : fps);
     }
 
     int step = original_fps;

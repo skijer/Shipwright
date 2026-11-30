@@ -20,6 +20,7 @@
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/RandoItems/RandoItems.h"
+#include "soh/ModApi/TestSpeed/TestSpeed.h"
 
 extern "C" {
 #include "macros.h"
@@ -62,6 +63,8 @@ struct Showcase {
 std::optional<Travel> sTravel;
 Showcase sShowcase;
 std::string sTravelResult = "idle";
+std::optional<std::string> sSave;
+std::string sSaveResult = "idle";
 std::optional<int> sRainCount;
 std::vector<Actor*> sRainDrops;
 std::set<RandomizerCheck> sRained;
@@ -601,6 +604,7 @@ nlohmann::json Status() {
                               { "scene", isPlaying ? static_cast<int>(gPlayState->sceneNum) : -1 },
                               { "transitioning", isPlaying && IsTransitioning(gPlayState) },
                               { "travel", sTravel ? "queued" : sTravelResult },
+                              { "save", sSave ? "queued" : sSaveResult },
                               { "rained", sRained.size() },
                               { "collected", CountCollected() },
                               { "showcase",
@@ -629,16 +633,10 @@ nlohmann::json Status() {
 
 } // namespace
 
-static bool sIsTurbo = false;
-
-bool FleetFieldTest_IsTurbo() {
-    return sIsTurbo;
-}
-
 std::optional<std::string> FleetFieldTest_Request(const std::string& request, const nlohmann::json& input) {
     if (request == "TestTurbo") {
-        sIsTurbo = input.value("on", false);
-        return nlohmann::json{ { "turbo", sIsTurbo } }.dump();
+        TestSpeed_SetUncapped("fleet-test", input.value("on", false));
+        return nlohmann::json{ { "turbo", TestSpeed_IsUncapped() } }.dump();
     }
     if (request == "TestItemPhoto") {
         sPhoto = { input.value("owner", std::string{}), input.value("item", std::string{}), true, 0,
@@ -674,6 +672,9 @@ std::optional<std::string> FleetFieldTest_Request(const std::string& request, co
     if (request == "TestTravel") {
         sTravel = Travel{ input.value("mode", ""), input.value("entrance", -1), input.value("passage", "") };
         sTravelResult = "queued";
+    } else if (request == "TestSave") {
+        sSave = input.value("mode", "pause");
+        sSaveResult = "queued";
     } else if (request == "TestItemRain") {
         sRainCount = input.value("count", 24);
     } else if (request == "TestNudge") {
@@ -710,6 +711,15 @@ void FleetFieldTest_FrameEnd() {
     if (sTravel) {
         sTravelResult = RunTravel(play, *sTravel) ? "started" : "unsupported " + sTravel->mode;
         sTravel.reset();
+    }
+    if (sSave) {
+        // The pause menu's save is the only one OoT has, and the one Fleet commits.
+        const bool isPauseSave = *sSave == "pause";
+        if (isPauseSave) {
+            Play_PerformSave(play);
+        }
+        sSaveResult = (isPauseSave ? "done " : "refused ") + *sSave;
+        sSave.reset();
     }
     if (sRainCount) {
         RainItems(play, *sRainCount);

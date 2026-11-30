@@ -27,7 +27,8 @@ WINDOWS_DANGEROUS_RUNTIME_IMPORTS = {
 WINDOWS_DANGEROUS_RUNTIME_PREFIXES = ("_execl", "_execv", "_wexecl", "_wexecv", "_spawn", "_wspawn", "__std_fs_",
                                       "?_Fiopen")
 POSIX_LIBRARIES = {
-    "linux_x64": {"libc.so.6", "libm.so.6", "libstdc++.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2"},
+    "linux_x64": {"libc.so.6", "libm.so.6", "libstdc++.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2",
+                  "libsoh.so"},
     "darwin": {"/usr/lib/libSystem.B.dylib", "/usr/lib/libc++.1.dylib", "/usr/lib/libc++abi.dylib"},
 }
 POSIX_DANGEROUS_IMPORTS = {

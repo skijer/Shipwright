@@ -1114,7 +1114,11 @@ void GenerateItemPool() {
     std::erase(plentifulPool, RG_NONE);
 
     size_t locCount = ctx->CountEmptyLocations(false);
-    assert(itemPool.size() <= locCount);
+    if (itemPool.size() >= locCount) {
+        // An unsigned `locCount - itemPool.size()` would wrap and spin the junk loops below forever.
+        SPDLOG_WARN("Item pool holds {} items for {} empty locations; no filler added", itemPool.size(), locCount);
+        return;
+    }
     int iceTrapstoAdd = 0;
     if (itemPool.size() + plentifulPool.size() < locCount) {
         itemPool.insert(itemPool.end(), plentifulPool.begin(), plentifulPool.end());

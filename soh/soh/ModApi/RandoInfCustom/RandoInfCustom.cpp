@@ -14,7 +14,8 @@
 
 namespace {
 
-constexpr size_t SaveFlagLimit = 4096;
+// Flags are uint16 ids, so no save can hold more keys than this; a lower cap dropped real keys silently.
+constexpr size_t SaveFlagLimit = UINT16_MAX;
 constexpr const char* SaveSection = "randoInfCustom";
 
 std::vector<std::string> sKeys;
@@ -138,6 +139,15 @@ std::vector<std::string> RandoInfCustom_ListSet() {
         }
     }
     return set;
+}
+
+void RandoInfCustom_DropKeys(const std::function<bool(const std::string&)>& shouldDrop) {
+    std::erase_if(sKeysOfUnloadedMods, shouldDrop);
+    for (uint16_t flag = 1; flag <= sKeys.size(); flag++) {
+        if (shouldDrop(sKeys[flag - 1])) {
+            RandoInfCustom_Set(SOH_RANDO_INF_SAVE, flag, false);
+        }
+    }
 }
 
 void RandoInfCustom_ClearBank(SOHRandoInfBank bank) {

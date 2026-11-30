@@ -1,7 +1,9 @@
 #include "ModApi.h"
+#include "ModArchiveOrder.h"
 
 #include <algorithm>
 #include <exception>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -179,6 +181,21 @@ class ModLibrary {
     }
 
 #if defined(_WIN32)
+    // Each new build of a mod leaves its own copy; one unused for a month belongs to no installed mod.
+    // A copy another process has loaded is locked, so removing it fails harmlessly.
+    static void PruneStaleImages(const std::filesystem::path& folder) {
+        const auto cutoff = std::filesystem::file_time_type::clock::now() - std::chrono::days(30);
+        std::error_code error;
+        auto entry = std::filesystem::directory_iterator(folder, error);
+        for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
+            std::error_code entryError;
+            const auto lastUse = entry->last_write_time(entryError);
+            if (!entryError && lastUse < cutoff) {
+                std::filesystem::remove(entry->path(), entryError);
+            }
+        }
+    }
+
     // Named by content and kept between runs: a killed process never deletes its copy, and the fresh
     // GetTempFileName names leaked that way fill its 65535 slots, slowing and then failing every load.
     static std::string WriteCachedImage(const std::vector<char>& libraryImage, const std::string& hash) {
@@ -189,7 +206,13 @@ class ModLibrary {
         }
         const std::filesystem::path folder = temporary / "unbound-mods" / "soh";
         const std::filesystem::path path = folder / (hash + ".dll");
+        static bool isPruned = false;
+        if (!isPruned) {
+            isPruned = true;
+            PruneStaleImages(folder);
+        }
         if (std::filesystem::file_size(path, error) == libraryImage.size()) {
+            std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), error);
             return path.string();
         }
         std::filesystem::create_directories(folder, error);
@@ -564,11 +587,9 @@ void MountFleetMods() {
         return;
     }
     auto archives = Ship::Context::GetRawInstance()->GetResourceManager()->GetArchiveManager();
-    auto entry = std::filesystem::recursive_directory_iterator(
-        folder, std::filesystem::directory_options::follow_directory_symlink, error);
-    for (; !error && entry != std::filesystem::recursive_directory_iterator(); entry.increment(error)) {
-        if (entry->is_regular_file() && entry->path().extension() == ".o2r") {
-            archives->AddArchive(entry->path().string());
+    for (const auto& file : ModArchiveOrder::ListFiles(folder)) {
+        if (file.extension() == ".o2r") {
+            archives->AddArchive(file.string());
         }
     }
 }

@@ -5,12 +5,14 @@
 
 #include <filesystem>
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <fstream>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <fleet/rando/CrossDungeonRuntime.h>
 #include <spdlog/spdlog.h>
@@ -176,6 +178,11 @@ uint8_t RandoOption(RandomizerSettingKey key) {
     return OTRGlobals::Instance->gRandomizer->GetRandoSettingValue(key);
 }
 
+// Flags_GetRandomizerInf returns the raw bit (up to 1 << 15), never 0/1: a level read from it must be normalised.
+int RandomizerInfLevel(RandomizerInf flag) {
+    return Flags_GetRandomizerInf(flag) != 0 ? 1 : 0;
+}
+
 std::vector<RandomizerGet> SharedTierItems(const std::string& key) {
     std::vector<RandomizerGet> levels;
     RandomizerGet infinite = RG_NONE;
@@ -277,7 +284,7 @@ int SwordLevel() {
 
 int StrengthLevel() {
     const int upgrade = CUR_UPG_VALUE(UPG_STRENGTH);
-    return upgrade > 0 ? upgrade + 1 : static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CAN_GRAB));
+    return upgrade > 0 ? upgrade + 1 : RandomizerInfLevel(RAND_INF_CAN_GRAB);
 }
 
 int GoldenRedQuarters() {
@@ -317,18 +324,18 @@ nlohmann::json ReadSharedTiers() {
                                                 ? 0
                                                 : (INV_CONTENT(ITEM_HOOKSHOT) == ITEM_LONGSHOT ? 2 : 1)) },
              { "lens", static_cast<int>(INV_CONTENT(ITEM_LENS) != ITEM_NONE) },
-             { "goronMask", static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_MASK_GORON)) },
-             { "zoraMask", static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_MASK_ZORA)) },
-             { "keatonMask", static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_MASK_KEATON)) },
-             { "bunnyHood", static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_MASK_BUNNY)) },
-             { "maskOfTruth", static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_MASK_TRUTH)) },
+             { "goronMask", RandomizerInfLevel(RAND_INF_CHILD_TRADES_HAS_MASK_GORON) },
+             { "zoraMask", RandomizerInfLevel(RAND_INF_CHILD_TRADES_HAS_MASK_ZORA) },
+             { "keatonMask", RandomizerInfLevel(RAND_INF_CHILD_TRADES_HAS_MASK_KEATON) },
+             { "bunnyHood", RandomizerInfLevel(RAND_INF_CHILD_TRADES_HAS_MASK_BUNNY) },
+             { "maskOfTruth", RandomizerInfLevel(RAND_INF_CHILD_TRADES_HAS_MASK_TRUTH) },
              { "ocarina", OcarinaLevel() },
              { "songOfTime", static_cast<int>(CHECK_QUEST_ITEM(QUEST_SONG_TIME) != 0) },
              { "sunsSong", static_cast<int>(CHECK_QUEST_ITEM(QUEST_SONG_SUN) != 0) },
              { "sariasSong", static_cast<int>(CHECK_QUEST_ITEM(QUEST_SONG_SARIA) != 0) },
              { "swords", SwordLevel() },
              { "strength", StrengthLevel() },
-             { "scale", static_cast<int>(Flags_GetRandomizerInf(RAND_INF_CAN_SWIM)) },
+             { "scale", RandomizerInfLevel(RAND_INF_CAN_SWIM) },
              { "heartQuarters", HeartQuarters() } };
 }
 
@@ -563,9 +570,29 @@ nlohmann::json ReadTiers(const nlohmann::json& shared) {
     return tiers;
 }
 
+// The host rejects any tier above this (kSharedCopiesCap), so no receipt can lie beyond it.
+constexpr int kTierLevelLimit = 255;
+constexpr std::string_view kTierReceiptPrefix = "fleet:tier:";
+
+bool IsImpossibleTierReceipt(const std::string& key) {
+    const size_t levelStart = key.rfind(':') + 1;
+    if (!key.starts_with(kTierReceiptPrefix) || levelStart <= kTierReceiptPrefix.size()) {
+        return false;
+    }
+    const char* first = key.data() + levelStart;
+    const char* last = key.data() + key.size();
+    int level = 0;
+    const auto [end, error] = std::from_chars(first, last, level);
+    if (end != last || first == last) {
+        return false;
+    }
+    return error == std::errc::result_out_of_range || (error == std::errc{} && level >= kTierLevelLimit);
+}
+
 void MarkHeldLevels(const nlohmann::json& tiers) {
     for (const auto& [key, level] : tiers.items()) {
-        for (int held = 0; held < level.get<int>(); held++) {
+        const int heldLevels = std::min(level.get<int>(), kTierLevelLimit);
+        for (int held = 0; held < heldLevels; held++) {
             const uint16_t receipt = TierReceipt(key, held);
             if (receipt != 0) {
                 RandoInfCustom_Set(SOH_RANDO_INF_SAVE, receipt, true);
@@ -587,6 +614,8 @@ void SynchronizeSharedTiers() {
         return;
     }
     if (native != sExchanged.markedTiers) {
+        // Builds that read raw randomizerInf bits as levels left thousands of these in saves.
+        RandoInfCustom_DropKeys(IsImpossibleTierReceipt);
         MarkHeldLevels(held);
         sExchanged.markedTiers = native;
     }

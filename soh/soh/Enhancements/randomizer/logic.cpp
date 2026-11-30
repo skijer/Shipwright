@@ -133,13 +133,14 @@ static RandomizerGet GetEnemySoul(RandomizerEnemy enemy) {
 
 bool Logic::HasItem(RandomizerGet itemName) {
     LOGIC_MOD_ITEM_GRANTS(itemName);
-    bool progressiveOwned = false;
-    if (ProgressiveItems_HasLogicItem(itemName, this, &progressiveOwned))
-        return progressiveOwned;
-    if (DungeonRegistry_IsDungeonItem(itemName)) {
-        return DungeonRegistry_HasItem(itemName, ModItemBank(mSaveContext) == SOH_RANDO_INF_SAVE);
-    }
     if (RandoItems_IsModItem(itemName)) {
+        bool progressiveOwned = false;
+        if (ProgressiveItems_HasLogicItem(itemName, this, &progressiveOwned)) {
+            return progressiveOwned;
+        }
+        if (DungeonRegistry_IsDungeonItem(itemName)) {
+            return DungeonRegistry_HasItem(itemName, ModItemBank(mSaveContext) == SOH_RANDO_INF_SAVE);
+        }
         return RandoItems_IsOwned(itemName, ModItemBank(mSaveContext));
     }
     if (IsEnemySoul(itemName)) {
@@ -801,6 +802,7 @@ bool Logic::CanUse(RandomizerGet itemName) {
         case RG_BOTTLE_WITH_FAIRY:
             return Get(LOGIC_FAIRY_ACCESS);
 
+        case RG_CLIMB:
         case RG_FAIRY_OCARINA:
         case RG_OCARINA_OF_TIME:
             return true;
@@ -2474,11 +2476,11 @@ void Logic::ApplyItemEffect(Item& item, bool state) {
     auto randoGet = item.GetRandomizerGet();
     if (ProgressiveItems_ApplyLogic(randoGet, this, state))
         return;
-    if (DungeonRegistry_IsDungeonItem(randoGet)) {
-        DungeonRegistry_ApplyLogicItem(randoGet, state);
-        return;
-    }
     if (RandoItems_IsModItem(randoGet)) {
+        if (DungeonRegistry_IsDungeonItem(randoGet)) {
+            DungeonRegistry_ApplyLogicItem(randoGet, state);
+            return;
+        }
         RandoItems_SetOwned(randoGet, ModItemBank(mSaveContext), state);
         return;
     }
@@ -2486,10 +2488,11 @@ void Logic::ApplyItemEffect(Item& item, bool state) {
         SetRandoInf(StaticData::RandoGetToRandInf.at(randoGet), state);
         return;
     }
-    if (item.GetGIEntry()->objectId == OBJECT_GI_STICK) {
+    const uint16_t objectId = item.GetGIEntry()->objectId;
+    if (objectId == OBJECT_GI_STICK) {
         SetInventory(ITEM_STICK, (!state ? ITEM_NONE : ITEM_STICK));
     }
-    if (item.GetGIEntry()->objectId == OBJECT_GI_NUTS) {
+    if (objectId == OBJECT_GI_NUTS) {
         SetInventory(ITEM_NUT, (!state ? ITEM_NONE : ITEM_NUT));
     }
     switch (item.GetItemType()) {
@@ -3147,12 +3150,13 @@ uint8_t Logic::InventorySlot(uint32_t item) {
     return gItemSlots[item];
 }
 
+// Read before any file is loaded when another game asks for an item's icon: the blank context answers then.
 uint32_t Logic::CurrentUpgrade(uint32_t upgrade) {
-    return (mSaveContext->inventory.upgrades & gUpgradeMasks[upgrade]) >> gUpgradeShifts[upgrade];
+    return (GetSaveContext()->inventory.upgrades & gUpgradeMasks[upgrade]) >> gUpgradeShifts[upgrade];
 }
 
 uint32_t Logic::CurrentInventory(uint32_t item) {
-    return mSaveContext->inventory.items[InventorySlot(item)];
+    return GetSaveContext()->inventory.items[InventorySlot(item)];
 }
 
 void Logic::SetUpgrade(uint32_t upgrade, uint8_t level) {

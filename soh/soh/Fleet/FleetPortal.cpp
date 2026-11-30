@@ -35,6 +35,10 @@ void Sram_InitNewSave(void);
 namespace {
 
 constexpr const char* kMarketPortal = "market";
+constexpr const char* kUnreadableSave = "OoT could not read its save for this file. Nothing on disk was changed: "
+                                        "restart Fleet to load its last saved copy.";
+constexpr const char* kMissingSave =
+    "OoT's save for this file is missing. Fleet kept its last saved copy: restart Fleet to restore it.";
 
 struct WarpSongPortal {
     const char* portal;
@@ -101,11 +105,20 @@ void Depart(const std::string& portal) {
     FleetGame_RequestSwitch(&destination);
 }
 
+// False for a file OoT was never saved in, the only case where this session may start a new OoT save.
+bool HasCommittedSave() {
+    const auto hasSave = reinterpret_cast<bool (*)(const char*)>(FleetGame_GetHostFunction("HasCommittedSave"));
+    return hasSave != nullptr && hasSave("oot");
+}
+
 void BootIntoPlay(const Arrival& arrival) {
     FleetRuntime_Initialize();
     SaveManager::Instance->Init();
     gSaveContext.fileNum = arrival.slot;
     if (!SaveManager::Instance->SaveFile_Exist(arrival.slot)) {
+        if (HasCommittedSave()) {
+            throw std::runtime_error(kMissingSave);
+        }
         FleetAutomaticSave automatic;
         if (FleetRuntime_HasSession()) {
             FleetRando_CreateCombinedSave(FleetRuntime_Seed(), arrival.slot);
@@ -121,6 +134,9 @@ void BootIntoPlay(const Arrival& arrival) {
         }
     }
     Sram_OpenSave();
+    if (SaveManager::Instance->TakeLoadFailure()) {
+        throw std::runtime_error(kUnreadableSave);
+    }
     if (FleetRuntime_HasSession() && (!IS_RANDO || Rando::Context::GetInstance()->GetSeed() !=
                                                        FleetRuntime_Seed().at("masterSeed").get<uint32_t>())) {
         throw std::runtime_error("OoT save does not belong to this Fleet seed");

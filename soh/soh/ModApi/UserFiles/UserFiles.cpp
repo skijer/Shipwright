@@ -58,13 +58,14 @@ bool PlaceInModsFolder(const std::filesystem::path& source, const std::string& f
     const std::filesystem::path mods = ModLoader_GetModsDirectory();
     std::error_code error;
     std::filesystem::create_directories(mods, error);
-    const bool isTaken = std::filesystem::exists(mods / fileName);
+    const bool isTaken = std::filesystem::exists(mods / fileName, error);
     const std::filesystem::path target = isTaken ? mods / (fileName + kPendingSuffix) : mods / fileName;
     std::filesystem::remove(target, error);
     std::filesystem::rename(source, target, error);
     if (error) {
         std::filesystem::copy_file(source, target, std::filesystem::copy_options::overwrite_existing, error);
-        std::filesystem::remove(source);
+        std::error_code removeError;
+        std::filesystem::remove(source, removeError);
     }
     if (error) {
         SPDLOG_ERROR("[UserFiles] Could not place '{}' in the mods folder: {}", fileName, error.message());
@@ -168,7 +169,11 @@ bool SaveFor(const ModIdentity* mod, const char* fileName, const void* data, uin
     std::error_code error;
     std::filesystem::create_directories(ModLoader_GetModsDirectory(), error);
     const std::filesystem::path temporary = ModLoader_GetModsDirectory() / ("." + std::string(fileName) + ".writing");
-    return WriteBytes(temporary, data, size) && PlaceInModsFolder(temporary, fileName);
+    if (!WriteBytes(temporary, data, size)) {
+        std::filesystem::remove(temporary, error);
+        return false;
+    }
+    return PlaceInModsFolder(temporary, fileName);
 }
 
 constexpr uint64_t kMaxModsFolderFileSize = 64ULL * 1024 * 1024;
@@ -207,14 +212,15 @@ uint32_t ReadModsFor(const ModIdentity* mod, const char* extensions,
         mods, std::filesystem::directory_options::skip_permission_denied, error);
     for (; !error && entry != std::filesystem::recursive_directory_iterator(); entry.increment(error)) {
         const std::filesystem::path path = entry->path();
+        std::error_code entryError;
         if (path.filename().string().rfind('.', 0) == 0) {
-            if (entry->is_directory(error)) {
+            if (entry->is_directory(entryError)) {
                 entry.disable_recursion_pending();
             }
             continue;
         }
-        const uint64_t size = entry->is_regular_file(error) ? entry->file_size(error) : 0;
-        if (size == 0 || size > kMaxModsFolderFileSize || !HasListedExtension(path, extensions)) {
+        const uint64_t size = entry->is_regular_file(entryError) ? entry->file_size(entryError) : 0;
+        if (entryError || size == 0 || size > kMaxModsFolderFileSize || !HasListedExtension(path, extensions)) {
             continue;
         }
         std::vector<uint8_t> bytes(size);
@@ -267,7 +273,8 @@ static std::vector<std::filesystem::path> ListPendingFiles(const std::filesystem
     auto entry = std::filesystem::recursive_directory_iterator(
         modsDirectory, std::filesystem::directory_options::skip_permission_denied, error);
     for (; !error && entry != std::filesystem::recursive_directory_iterator(); entry.increment(error)) {
-        if (entry->is_regular_file() && entry->path().extension() == kPendingSuffix) {
+        std::error_code entryError;
+        if (entry->is_regular_file(entryError) && entry->path().extension() == kPendingSuffix) {
             pending.push_back(entry->path());
         }
     }

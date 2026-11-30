@@ -91,6 +91,8 @@ class SaveManager {
     int GetSaveSectionID(std::string& name);
     void SaveGlobal();
     void LoadFile(int fileNum);
+    // True once after LoadFile failed. Hosted by Fleet, the file it could not load is left on disk as it was.
+    bool TakeLoadFailure();
     bool SaveFile_Exist(int fileNum);
     // Rereads every slot's file select summary, after something outside the game replaced the files.
     void ReloadSaveFiles();
@@ -201,6 +203,7 @@ class SaveManager {
     nlohmann::json::iterator currentJsonArrayContext;
     std::shared_ptr<BS::thread_pool> smThreadPool;
     std::mutex saveMtx;
+    bool hasLoadFailed = false;
 };
 
 #else
