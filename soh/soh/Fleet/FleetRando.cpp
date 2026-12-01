@@ -81,6 +81,7 @@ struct ComboOptions {
     int totalPieces = -1;
     bool mmStart = false;
     bool songsInPool = false;
+    bool solo = false;
 };
 ComboOptions sComboOptions;
 std::optional<nlohmann::json> sPlayerSettings;
@@ -156,11 +157,25 @@ void RestoreSettings(const nlohmann::json& snapshot) {
     CVarSetString(CVAR_RANDOMIZER_SETTING("EnabledTricks"), tags.c_str());
 }
 
+bool IsSoloSeed(const nlohmann::json& seed) {
+    return seed.value("archipelago", nlohmann::json::object()).value("mode", std::string("combo")) != "combo";
+}
+
+// A solo seed keeps the player's win condition, unless it waits for pieces the pool does not hold.
+void ApplyWinCondition() {
+    auto& winCondition = Rando::Context::GetInstance()->GetOption(RSK_WINCON);
+    const bool hasOwnWinCondition = sComboOptions.solo && winCondition.IsNot(RO_WINCON_TRIFORCE_PIECES);
+    if (!sComboOptions.hunt && hasOwnWinCondition) {
+        return;
+    }
+    winCondition.Set(sComboOptions.hunt ? RO_WINCON_TRIFORCE_PIECES : RO_WINCON_DEFEAT_GANON);
+}
+
 void ApplyComboOptions() {
     auto ctx = Rando::Context::GetInstance();
     ctx->GetOption(RSK_MASK_SHOP_HINT).Set(RO_GENERIC_OFF);
     ctx->GetOption(RSK_SHUFFLE_MASKS).Set(RO_GENERIC_ON);
-    ctx->GetOption(RSK_WINCON).Set(sComboOptions.hunt ? RO_WINCON_TRIFORCE_PIECES : RO_WINCON_DEFEAT_GANON);
+    ApplyWinCondition();
     ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_LOCATION).Set(RO_TRIFORCE_HUNT_LOCATION_ANYWHERE);
     ctx->GetOption(RSK_WINCON_TRIFORCE_COUNT).Set(sComboOptions.required);
     if (sComboOptions.pieces >= 0) {
@@ -660,7 +675,8 @@ char* FleetRando_DumpStaticData(void) {
     nlohmann::json fixed = nlohmann::json::array();
     nlohmann::json prices = nlohmann::json::object();
     for (RandomizerCheck rc : ctx->allLocations) {
-        if (rc == RC_LINKS_POCKET || rc == RC_WINCON) {
+        // A combo's win condition is Fleet's goal; a solo seed's own one is where its Triforce waits.
+        if (rc == RC_LINKS_POCKET || (rc == RC_WINCON && !sComboOptions.solo)) {
             continue;
         }
         Rando::Location* location = Rando::StaticData::GetLocation(rc);
@@ -992,7 +1008,8 @@ char* FleetRando_Request(const char* op, const char* json) {
                           .pieces = pieces,
                           .totalPieces = std::clamp(input.value("totalPieces", pieces), -1, 100),
                           .mmStart = input.value("startingGame", std::string("OOT")) == "MM",
-                          .songsInPool = input.value("songs", std::string("native")) != "native" };
+                          .songsInPool = input.value("songs", std::string("native")) != "native",
+                          .solo = input.value("solo", false) };
         return CopyString("{}");
     }
     if (request == "StartingItems") {
@@ -1072,7 +1089,8 @@ void FleetRando_CreateCombinedSave(const nlohmann::json& seed, int slot) {
     sComboOptions.required = static_cast<uint8_t>(goal.value("requiredPieces", 0));
     sComboOptions.mmStart = seed.value("startingGame", "OOT") == "MM";
     const int totalPieces = sComboOptions.hunt ? goal.value("totalPieces", 0) : goal.value("pieces", 0);
-    sComboOptions.pieces = totalPieces - totalPieces / 2;
+    sComboOptions.solo = IsSoloSeed(seed);
+    sComboOptions.pieces = sComboOptions.solo ? totalPieces : totalPieces - totalPieces / 2;
     sComboOptions.totalPieces = totalPieces;
     Sram_InitNewSave();
     gSaveContext.fileNum = slot;
