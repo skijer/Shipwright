@@ -10,6 +10,8 @@
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
+#include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
+#include "soh/ModApi/RandoItems/RandoItems.h"
 
 extern "C" {
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -243,6 +245,23 @@ Kaleido::Kaleido() {
             gRocsFeatherTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 },
             FlagType::FLAG_RANDOMIZER_INF, RAND_INF_OBTAINED_ROCS_FEATHER, "Roc's Feather"));
     }
+    AddCustomItemEntries();
+}
+
+void Kaleido::AddCustomItemEntries() {
+    for (uint32_t index = 0; index < CustomItemRegistry_GetCount(); ++index) {
+        const SOHCustomItemDefinition* definition = CustomItemRegistry_GetAt(index);
+        if (definition == nullptr || (definition->presentationFlags & SOH_ITEM_LIST_AS_RANDO_COLLECTIBLE) == 0 ||
+            !RandoItems_IsPooled(definition->key)) {
+            continue;
+        }
+        const char* icon = CustomItemRegistry_ResolveTexture(definition->key, SOH_ITEM_ICON_INVENTORY);
+        if (icon == nullptr) {
+            continue;
+        }
+        const char* name = definition->displayName != nullptr ? definition->displayName : definition->key;
+        mEntries.push_back(std::make_shared<KaleidoEntryCustomItem>(definition->key, icon, name));
+    }
 }
 
 extern "C" {
@@ -268,7 +287,7 @@ void Kaleido::Draw(PlayState* play) {
     // Invert the matrix to render vertices with positive going down
     Matrix_Scale(1.0f, -1.0f, 1.0f, MTXMODE_APPLY);
     if (((pauseCtx->unk_1E4 == 0) || (pauseCtx->unk_1E4 == 5) || (pauseCtx->unk_1E4 == 8)) &&
-        (pauseCtx->pageIndex == PAUSE_QUEST)) {
+        (pauseCtx->pageIndex == PAUSE_MAP)) {
         u16 buttonsToCheck = BTN_CLEFT | BTN_CRIGHT;
         if (CVarGetInteger(CVAR_SETTING("DPadOnPause"), 0)) {
             buttonsToCheck |= BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT;
@@ -374,7 +393,7 @@ extern "C" void RandoKaleido_DrawMiscCollectibles(PlayState* play) {
 
 extern "C" void RandoKaleido_UpdateMiscCollectibles(int16_t inDungeonScene) {
     PauseContext* pauseCtx = &gPlayState->pauseCtx;
-    if (pauseCtx->randoQuestMode && pauseCtx->pageIndex == PAUSE_QUEST) {
+    if (pauseCtx->randoQuestMode && pauseCtx->pageIndex == PAUSE_MAP) {
         OTRGlobals::Instance->gRandoContext->GetKaleido()->Update(gPlayState);
     }
 }
@@ -385,6 +404,16 @@ KaleidoEntryIconFlag::KaleidoEntryIconFlag(const char* iconResourceName, int ico
     : KaleidoEntryIcon(iconResourceName, iconFormat, iconSize, iconWidth, iconHeight, iconColor, std::move(name)),
       mFlagType(flagType), mFlag(flag) {
     BuildVertices();
+}
+
+KaleidoEntryCustomItem::KaleidoEntryCustomItem(const char* key, const char* icon, std::string name)
+    : KaleidoEntryIcon(icon, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 }, std::move(name)),
+      mKey(key) {
+    BuildVertices();
+}
+
+void KaleidoEntryCustomItem::Update(PlayState* play) {
+    mAchieved = CustomItemRegistry_IsOwned(mKey.c_str());
 }
 
 void KaleidoEntryIconFlag::Update(PlayState* play) {

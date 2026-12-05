@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/ModApi/Layout/ModLayout.h"
 
 extern "C" {
 #include "macros.h"
@@ -74,15 +75,32 @@ std::vector<uint8_t> VisiblePages() {
     return pages;
 }
 
-void MoveCursorToFirstPiece(PlayState* play) {
+bool IsCellShown(uint8_t row, uint8_t column) {
+    if (FindClaim(row, column) != nullptr) {
+        return true;
+    }
+    return ShownPage() == SOH_EQUIP_PAGE_VANILLA && column != PassiveColumn && CHECK_OWNED_EQUIP(row, column - 1);
+}
+
+void PlaceCursor(PauseContext* pauseCtx, uint8_t row, uint8_t column) {
+    pauseCtx->cursorX[PAUSE_EQUIP] = column;
+    pauseCtx->cursorY[PAUSE_EQUIP] = row;
+    pauseCtx->cursorPoint[PAUSE_EQUIP] = column + row * 4;
+    pauseCtx->cursorSlot[PAUSE_EQUIP] = column + row * 4;
+}
+
+void MoveCursorToFirstPiece(PauseContext* pauseCtx) {
     for (uint8_t row = 0; row < RowCount; ++row) {
-        for (uint8_t column = 0; column <= LevelColumnCount; ++column) {
-            if (FindClaim(row, column) == nullptr) {
-                continue;
+        for (uint8_t column = 1; column <= LevelColumnCount; ++column) {
+            if (IsCellShown(row, column)) {
+                PlaceCursor(pauseCtx, row, column);
+                return;
             }
-            play->pauseCtx.cursorX[PAUSE_EQUIP] = column;
-            play->pauseCtx.cursorY[PAUSE_EQUIP] = row;
-            play->pauseCtx.cursorPoint[PAUSE_EQUIP] = column + row * 4;
+        }
+    }
+    for (uint8_t row = 0; row < RowCount; ++row) {
+        if (IsCellShown(row, PassiveColumn)) {
+            PlaceCursor(pauseCtx, row, PassiveColumn);
             return;
         }
     }
@@ -106,7 +124,7 @@ void PlayPauseSfx(uint16_t sfxId) {
 
 void DescribeCellOnCUp(PlayState* play, Input* input, bool* handled) {
     if (*handled || !CHECK_BTN_ALL(input->press.button, BTN_CUP) || play->pauseCtx.pageIndex != PAUSE_EQUIP ||
-        play->pauseCtx.cursorSpecialPos != 0) {
+        play->pauseCtx.cursorSpecialPos != 0 || ModLayout_IsActive(SOH_LAYOUT_EQUIPMENT)) {
         return;
     }
     const SOHCustomEquipDefinition* claim = FindClaim(static_cast<uint8_t>(play->pauseCtx.cursorY[PAUSE_EQUIP]),
@@ -199,8 +217,14 @@ bool KaleidoEquipManager_CycleEquipPage(PlayState* play) {
         sShownPage.reset();
     } else {
         sShownPage = *next;
-        MoveCursorToFirstPiece(play);
     }
+    PauseContext* pauseCtx = &play->pauseCtx;
+    if (pauseCtx->cursorSpecialPos == 0) {
+        MoveCursorToFirstPiece(pauseCtx);
+    }
+    // The name panel only reloads when the cursor item changes, so force it for the new page.
+    pauseCtx->namedItem = PAUSE_ITEM_NONE;
+    pauseCtx->nameDisplayTimer = 0;
     PlayPauseSfx(NA_SE_SY_WIN_SCROLL_RIGHT);
     return true;
 }

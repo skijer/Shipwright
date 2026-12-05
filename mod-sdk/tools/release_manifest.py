@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 
 RELEASE_FORMAT = 1
-PLATFORMS = ("windows_x64", "linux_x64", "darwin")
+PLATFORMS = ("windows_x64", "windows_x64_unsafe", "linux_x64", "darwin")
+UNSAFE_SUFFIX = "_unsafe"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -20,11 +21,15 @@ def read_version(root=REPOSITORY_ROOT):
     return f"{base.group(1)}-{fork.group(1)}"
 
 
-def build_manifest(version, page, release_base, assets):
+def build_manifest(version, page, bases, assets):
+    """bases maps "public" and "unsafe" to the release URL their zips are uploaded under."""
     entries = {}
     for platform, path in assets.items():
         if platform not in PLATFORMS:
             raise ValueError(f"'{platform}' is not one of {', '.join(PLATFORMS)}")
+        release_base = bases["unsafe" if platform.endswith(UNSAFE_SUFFIX) else "public"]
+        if release_base is None:
+            raise ValueError(f"'{platform}' needs --unsafe-release-base")
         entries[platform] = {"file": path.name, "url": f"{release_base}/{path.name}", "size": path.stat().st_size,
                              "hash": hashlib.blake2b(path.read_bytes(), digest_size=64).hexdigest()}
     return {"format": RELEASE_FORMAT, "version": version, "modapi": 2, "page": page, "assets": entries}
@@ -38,6 +43,7 @@ def main():
     build.add_argument("--version", required=True)
     build.add_argument("--page", required=True)
     build.add_argument("--release-base", required=True)
+    build.add_argument("--unsafe-release-base", help="Release the *_unsafe assets are uploaded to")
     build.add_argument("--asset", action="append", default=[], metavar="PLATFORM=PATH")
     build.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -49,7 +55,9 @@ def main():
         for entry in args.asset:
             platform, _, path = entry.partition("=")
             assets[platform] = Path(path)
-        manifest = build_manifest(args.version, args.page, args.release_base.rstrip("/"), assets)
+        bases = {"public": args.release_base.rstrip("/"),
+                 "unsafe": args.unsafe_release_base.rstrip("/") if args.unsafe_release_base else None}
+        manifest = build_manifest(args.version, args.page, bases, assets)
         args.output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(manifest, indent=2))
 

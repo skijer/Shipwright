@@ -568,6 +568,8 @@ SOHModApi BuildTable() {
     api.GetQuest = ModQuests_GetActive;
     api.GetDeclaredQuest = GetDeclaredQuest;
     api.RegisterPersistentHookByName = RegisterPersistentHookByName;
+    api.RequestLens = Lens_Request;
+    api.ReleaseLens = Lens_Release;
     return api;
 }
 
@@ -592,6 +594,7 @@ void ModApi_Init() {
     VanillaItems_Init();
     TimeControl_Init();
     Timers_Init();
+    Lens_Init();
     if (Ship::Context::GetRawInstance()->GetWindow() != nullptr) {
         Microphone_Init();
     }

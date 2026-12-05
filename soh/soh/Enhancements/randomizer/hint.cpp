@@ -4,6 +4,8 @@
 #include "static_data.h"
 #include "rng.h"
 #include "soh/Enhancements/randomizer/trial.h"
+#include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
+#include "soh/ModApi/RandoItems/RandoItems.h"
 
 namespace Rando {
 Hint::Hint() {
@@ -520,6 +522,8 @@ const HintText Hint::GetItemHintText(uint8_t slot, bool mysterious) const {
         // item hints read as sentences, so the fake name needs its article like a real item's hint has
         return HintText(CustomMessage(
             { ctx->overrides[hintedCheck].GetTrickArticle() + ctx->overrides[hintedCheck].GetTrickName() }));
+    } else if (RandoItems_IsModItem(targetRG)) {
+        return HintText(CustomMessage(CustomItemRegistry_GetDisplayName(RandoItems_GetKey(targetRG))));
     } else {
         return ctx->GetItemLocation(hintedCheck)->GetPlacedItem().GetHint();
     }

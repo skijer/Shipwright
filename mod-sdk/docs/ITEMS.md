@@ -56,7 +56,7 @@ Other fields you set by hand:
 | `onReceive(key)` | Every time a copy is received. A progressive item upgrades itself here. |
 | `getItemEntry` | A full vanilla `GetItemEntry` when you want a vanilla get-item model or text id. Its `drawFunc` beats `getItemModelPath`; a non-zero `textId` beats `getItemText`. |
 | `disabledIconSurfaces` | `SOH_ITEM_ICON_*` bits to not draw the icon on (textbox, save editor, HUD buttons…). `SOH_ITEM_NAME_TEXTURE` hides the name texture. |
-| `presentationFlags` | `SOH_ITEM_HIDE_FROM_SAVE_EDITOR`, `SOH_ITEM_HIDE_FROM_KALEIDO`. |
+| `presentationFlags` | `SOH_ITEM_HIDE_FROM_SAVE_EDITOR`, `SOH_ITEM_HIDE_FROM_KALEIDO`, `SOH_ITEM_LIST_AS_RANDO_COLLECTIBLE` (no pause page; a row in the rando collectibles list, C-up on the Map page, while the item is in the seed pool). |
 
 Texts use the game's codes: `%r %g %b %y %c %w` colours, `&` new line, `^` new box, and the button glyphs
 `\x9F` A, `\xA0` B, `\xA1` C, `\xA2` L, `\xA3` R, `\xA4` Z. Both texts are built when their textbox opens, so an

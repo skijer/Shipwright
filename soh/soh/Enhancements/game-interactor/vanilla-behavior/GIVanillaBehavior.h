@@ -4249,5 +4249,13 @@ typedef enum {
     // - `*BgBomGuard`
     VB_RAISE_BOMBCHU_BOWLING_GUARD,
 
+    // #### `result`
+    // ```c
+    // !GameInteractor_GetDisableLedgeGrabsActive()
+    // ```
+    // #### `args`
+    // - `*Player`
+    VB_PLAYER_GRAB_LEDGE,
+
     VB_MOD_BASE = 10000
 } GIVanillaBehavior;

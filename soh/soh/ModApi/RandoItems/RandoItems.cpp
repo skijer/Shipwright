@@ -12,6 +12,7 @@
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/RandoOptions/RandoOptions.h"
 #include "soh/Enhancements/custom-message/CustomMessageTypes.h"
+#include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/Enhancements/randomizer/3drando/item_pool.hpp"
 
@@ -70,6 +71,47 @@ void BuildRow(const ModItem& item) {
     }
     itemTable[item.randoGet] = BuildItem(item, *definition);
     Rando::StaticData::itemNameToEnum[item.key] = static_cast<RandomizerGet>(item.randoGet);
+}
+
+struct PoolCopies {
+    uint32_t plentiful;
+    uint32_t balanced;
+    uint32_t scarce;
+};
+
+bool HasPlentifulCopy(const SOHCustomItemRandomizer& block) {
+    auto ctx = Rando::Context::GetInstance();
+    if ((block.flags & SOH_CUSTOM_ITEM_RANDO_DUNGEON_REWARD) != 0) {
+        return ctx->GetOption(RSK_SHUFFLE_DUNGEON_REWARDS).Is(RO_DUNGEON_REWARDS_ANYWHERE);
+    }
+    if ((block.flags & SOH_CUSTOM_ITEM_RANDO_SONG) != 0) {
+        return ctx->GetOption(RSK_SHUFFLE_SONGS).Is(RO_SONG_SHUFFLE_ANYWHERE);
+    }
+    return (block.flags & SOH_CUSTOM_ITEM_RANDO_NO_EXTRA_COPY) == 0;
+}
+
+PoolCopies CountPoolCopies(const SOHCustomItemRandomizer& block, uint32_t count) {
+    const bool dropsWhenScarce = (block.flags & SOH_CUSTOM_ITEM_RANDO_SCARCE_DROP) != 0;
+    return { count + (HasPlentifulCopy(block) ? 1u : 0u), count, count - (dropsWhenScarce ? 1u : 0u) };
+}
+
+bool IsNativeTwinPooled(const SOHCustomItemRandomizer& block) {
+    return block.nativeTwin != 0 &&
+           std::find(itemPool.begin(), itemPool.end(), static_cast<RandomizerGet>(block.nativeTwin)) != itemPool.end();
+}
+
+void AddModItemToPool(const ModItem& item, const SOHCustomItemRandomizer& block, uint32_t count) {
+    const PoolCopies copies = CountPoolCopies(block, count);
+    if (block.poolSourceCount == 0) {
+        AddItemToPool(static_cast<RandomizerGet>(item.randoGet), copies.plentiful, copies.balanced, copies.scarce,
+                      copies.scarce, false);
+        return;
+    }
+    const std::vector<int32_t> sources(block.poolSources, block.poolSources + block.poolSourceCount);
+    for (uint32_t i = 0; i < copies.plentiful; ++i) {
+        const auto source = static_cast<RandomizerGet>(RandomElement(sources));
+        AddItemToPool(source, 1, i < copies.balanced, i < copies.scarce, i < copies.scarce, false);
+    }
 }
 
 bool IsItemTableBuilt() {
@@ -177,6 +219,21 @@ void RandoItems_BuildItemTable() {
     }
 }
 
+static uint32_t GetSeedPoolCount(const SOHCustomItemRandomizer& block) {
+    if (block.poolModeOption != nullptr) {
+        const bool isModeMatched = RandoOptions_GetForSeed(block.poolModeOption) == block.poolModeValue;
+        if (isModeMatched == block.poolModeInvert) {
+            return 0;
+        }
+    }
+    return block.poolCount + (block.poolCountOption != nullptr ? RandoOptions_GetForSeed(block.poolCountOption) : 0);
+}
+
+bool RandoItems_IsPooled(const char* key) {
+    const SOHCustomItemDefinition* definition = CustomItemRegistry_Find(key);
+    return definition != nullptr && definition->randomizer != nullptr && GetSeedPoolCount(*definition->randomizer) > 0;
+}
+
 void RandoItems_AddToPool() {
     ProgressiveItems_ConfigurePool();
     for (const ModItem& item : sItems) {
@@ -184,25 +241,19 @@ void RandoItems_AddToPool() {
         if (block == nullptr) {
             continue;
         }
-        if (block->poolModeOption != nullptr) {
-            const bool isModeMatched = RandoOptions_GetForSeed(block->poolModeOption) == block->poolModeValue;
-            if (isModeMatched == block->poolModeInvert) {
-                continue;
-            }
-        }
-        const uint32_t count =
-            block->poolCount +
-            (block->poolCountOption != nullptr ? RandoOptions_GetForSeed(block->poolCountOption) : 0);
-        if (count == 0) {
+        const uint32_t count = GetSeedPoolCount(*block);
+        if (count == 0 || IsNativeTwinPooled(*block)) {
             continue;
         }
-        if (block->poolSourceCount != 0) {
-            const std::vector<int32_t> sources(block->poolSources, block->poolSources + block->poolSourceCount);
-            for (uint32_t i = 0; i < count; ++i) {
-                itemPool.push_back(static_cast<RandomizerGet>(RandomElement(sources)));
-            }
-        } else {
-            itemPool.insert(itemPool.end(), count, static_cast<RandomizerGet>(item.randoGet));
+        AddModItemToPool(item, *block, count);
+    }
+}
+
+void RandoItems_OwnNativeTwin(int32_t nativeItem) {
+    for (const ModItem& item : sItems) {
+        const SOHCustomItemRandomizer* block = GetRandomizerBlock(item);
+        if (block != nullptr && block->nativeTwin != 0 && block->nativeTwin == nativeItem) {
+            CustomItemRegistry_SetOwned(item.key.c_str(), true);
         }
     }
 }

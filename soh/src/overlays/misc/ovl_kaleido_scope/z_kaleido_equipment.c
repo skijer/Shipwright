@@ -174,6 +174,25 @@ void KaleidoScope_DrawPlayerWork(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+static void KaleidoScope_DrawPlayerPreview(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    KaleidoScope_DrawPlayerWork(play);
+
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPInvalidateTexCache(POLY_OPA_DISP++, pauseCtx->iconItemSegment);
+    gSPInvalidateTexCache(POLY_OPA_DISP++, pauseCtx->nameSegment);
+    // Link's draw points segments 0x08 and 0x09 at his eyes and mouth, so give the page its own back.
+    gSPSegment(POLY_OPA_DISP++, 0x08, pauseCtx->iconItemSegment);
+    gSPSegment(POLY_OPA_DISP++, 0x09, pauseCtx->iconItem24Segment);
+    gSPSegment(POLY_OPA_DISP++, 0x0A, pauseCtx->nameSegment);
+    gSPSegment(POLY_OPA_DISP++, 0x0B, play->interfaceCtx.mapSegment);
+    CLOSE_DISPS(play->state.gfxCtx);
+
+    Gfx_SetupDL_42Opa(play->state.gfxCtx);
+    KaleidoScope_DrawEquipmentImage(play, pauseCtx->playerSegment, PAUSE_EQUIP_PLAYER_WIDTH, PAUSE_EQUIP_PLAYER_HEIGHT);
+}
+
 static bool KaleidoScope_IsEquipCellOwned(u16 point) {
     if (KaleidoEquipManager_IsCellClaimed(point / 4, point % 4)) {
         return true;
@@ -193,6 +212,7 @@ static bool KaleidoScope_IsUpgradeCellOwned(u16 row) {
 
 void KaleidoScope_DrawEquipment(PlayState* play) {
     if (ModLayout_DrawPage(play, SOH_LAYOUT_EQUIPMENT)) {
+        KaleidoScope_DrawPlayerPreview(play);
         return;
     }
     PauseContext* pauseCtx = &play->pauseCtx;
@@ -502,6 +522,10 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
 
         if (KaleidoEquipManager_IsCellClaimed(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP])) {
             cursorItem = ITEM_CUSTOM;
+            // Every custom cell shares ITEM_CUSTOM, so the name panel would keep the previous cell's name.
+            if (pauseCtx->cursorPoint[PAUSE_EQUIP] != oldCursorPoint) {
+                pauseCtx->namedItem = PAUSE_ITEM_NONE;
+            }
         }
 
         cursorSlot = pauseCtx->cursorPoint[PAUSE_EQUIP];
@@ -893,33 +917,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
         KaleidoScope_DrawAButton(play, sStrengthAButtonVtx, translateX, translateY);
     }
 
-    KaleidoScope_DrawPlayerWork(play);
-
-    // if ((pauseCtx->unk_1E4 == 7) && (sEquipTimer == 10)) {
-    // KaleidoScope_SetupPlayerPreRender(play);
-    //}
-
-    if ((pauseCtx->unk_1E4 == 7) && (sEquipTimer == 9)) {
-        //! @bug: This function shouldn't take any arguments
-        // KaleidoScope_ProcessPlayerPreRender(play);
-    }
-
-    // gSPInvalidateTexCache(POLY_OPA_DISP++, 0);
-    gSPInvalidateTexCache(POLY_OPA_DISP++, pauseCtx->iconItemSegment);
-    // gSPInvalidateTexCache(POLY_OPA_DISP++, pauseCtx->iconItem24Segment);
-    gSPInvalidateTexCache(POLY_OPA_DISP++, pauseCtx->nameSegment);
-
-    // gSPSegment(POLY_OPA_DISP++, 0x07, pauseCtx->playerSegment);
-    gSPSegment(POLY_OPA_DISP++, 0x08, pauseCtx->iconItemSegment);
-    gSPSegment(POLY_OPA_DISP++, 0x09, pauseCtx->iconItem24Segment);
-    gSPSegment(POLY_OPA_DISP++, 0x0A, pauseCtx->nameSegment);
-    gSPSegment(POLY_OPA_DISP++, 0x0B, play->interfaceCtx.mapSegment);
-    // gSPSegment(POLY_OPA_DISP++, 0x0C, pauseCtx->iconItemAltSegment);
-
-    Gfx_SetupDL_42Opa(play->state.gfxCtx);
-    KaleidoScope_DrawEquipmentImage(play, pauseCtx->playerSegment, PAUSE_EQUIP_PLAYER_WIDTH, PAUSE_EQUIP_PLAYER_HEIGHT);
-
-    if (gUpgradeMasks[0]) {}
+    KaleidoScope_DrawPlayerPreview(play);
 
     CLOSE_DISPS(play->state.gfxCtx);
 }

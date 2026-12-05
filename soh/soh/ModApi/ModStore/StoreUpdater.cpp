@@ -20,7 +20,12 @@ namespace {
 
 #if defined(_WIN32)
 
+// A build that loads unsigned mods updates to the unsafe edition, never to the signed-only one.
+#if defined(UNBOUND_MOD_POLICY_SIGNED)
 constexpr const char* WindowsAsset = "windows_x64";
+#else
+constexpr const char* WindowsAsset = "windows_x64_unsafe";
+#endif
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
 

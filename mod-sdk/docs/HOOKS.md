@@ -25,6 +25,8 @@ The ones most mods need:
 | `OnSceneInit(sceneNum)` | A new scene starts. | Forget camera ids, light nodes and actor pointers from the last scene. |
 | `OnPlayerUpdate()` | End of the player update, after the action. | The last word on Link this frame; start player actions here. |
 | `OnPlayerPostLimbDraw(play, player, limb)` | After each of Link's limbs is drawn. | Draw things in Link's hands with the limb's matrix. |
+| `OnPausePlayerResolveLimbDraw` / `OnPausePlayerPostLimbDraw` | The same, for the Equipment page's Link preview. | Register your pure drawing callbacks here too so worn gear shows in the preview; never ones that move colliders, spawn effects or capture matrices. The player wears the preview's hands, sheath and shield meanwhile. |
+| `OnPausePlayerResolveSkeleton(skeleton, dListCount)` | Before the preview draws. | Swap the preview's whole skeleton, as forms do. |
 | `OnActorDrawEnd(actor, play)` | After an actor is drawn. | Draw over an actor (filter by `ACTOR_PLAYER` for Link). |
 | `OnPlayDrawEnd()` | After the world is drawn. | Full-screen effects. |
 | `OnInterfaceDrawEnd(play)` | After the HUD, in a 320×240 orthographic space. | Custom HUD, radial menus, maps. |

@@ -17,6 +17,7 @@
 #include <fleet/rando/CrossDungeonRuntime.h>
 #include <spdlog/spdlog.h>
 
+#include "soh/ModApi/Forms/FormRegistry.h"
 #include "soh/ModApi/ModApi.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/ProgressiveItems/ProgressiveItems.h"
@@ -497,12 +498,26 @@ void SetSharedMagic(int magic) {
     gSaveContext.magic = static_cast<s8>(std::clamp(magic, 0, static_cast<int>(gSaveContext.magicCapacity)));
 }
 
+const char* ReadFormKey() {
+    const char* key = FormRegistry_GetActiveKey();
+    return key != nullptr ? key : SOH_FORM_KEY_HUMAN;
+}
+
+// Majora's Mask's native forms and custom ones share their keys, so the other game's form carries over as is.
+void ApplyFormKey(const std::string& key) {
+    if (key == ReadFormKey()) {
+        return;
+    }
+    if (key == SOH_FORM_KEY_HUMAN) {
+        FormRegistry_ApplyActive(nullptr);
+    } else if (FormRegistry_Find(key.c_str()) != nullptr) {
+        FormRegistry_ApplyActive(key.c_str());
+    }
+}
+
 nlohmann::json ReadLiveState() {
-    return { { "rupees", gSaveContext.rupees },
-             { "health", gSaveContext.health },
-             { "magic", GetSharedMagic() },
-             { "chateau", IsChateauLendingMagic() },
-             { "equips", ReadSharedEquips() } };
+    return { { "rupees", gSaveContext.rupees },      { "health", gSaveContext.health }, { "magic", GetSharedMagic() },
+             { "chateau", IsChateauLendingMagic() }, { "equips", ReadSharedEquips() },  { "form", ReadFormKey() } };
 }
 
 void CallChateauService(const char* name) {
@@ -530,6 +545,9 @@ void ApplyLiveState(const nlohmann::json& state) {
     }
     if (state.contains("equips")) {
         ApplySharedEquips(state.at("equips"));
+    }
+    if (state.contains("form")) {
+        ApplyFormKey(state.at("form").get<std::string>());
     }
 }
 

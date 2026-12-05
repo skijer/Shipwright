@@ -189,18 +189,20 @@ void BuildGregHintMessage(uint16_t* textId, bool* loadFromMessageTable) {
     }
 }
 
+static CustomMessage BuildMysteriousWarpMessage() {
+    CustomMessage msg = CustomMessage(
+        "Warp to&%ra mysterious place?%w&" + CustomMessage::TWO_WAY_CHOICE() + "%gOK&No%w",
+        "Zu&%reinem mysteriösen Ort%w?&" + CustomMessage::TWO_WAY_CHOICE() + "%gOK&No%w",
+        "Se téléporter vers&%run endroit mystérieux%w?&" + CustomMessage::TWO_WAY_CHOICE() + "%rOK!&Non%w");
+    msg.AutoFormat();
+    return msg;
+}
+
+// Saves made before Fleet created warp song hints carry none, and must not read as "No Hint".
 static void BuildWarpMessage(RandomizerHint rh, bool* loadFromMessageTable) {
-    if (!RAND_GET_OPTION(RSK_WARP_SONG_HINTS)) {
-        CustomMessage msg = CustomMessage(
-            "Warp to&%ra mysterious place?%w&" + CustomMessage::TWO_WAY_CHOICE() + "%gOK&No%w",
-            "Zu&%reinem mysteriösen Ort%w?&" + CustomMessage::TWO_WAY_CHOICE() + "%gOK&No%w",
-            "Se téléporter vers&%run endroit mystérieux%w?&" + CustomMessage::TWO_WAY_CHOICE() + "%rOK!&Non%w");
-        msg.AutoFormat();
-        msg.LoadIntoFont();
-    } else {
-        CustomMessage msg = ReadHintMessage(rh, MF_AUTO_FORMAT);
-        msg.LoadIntoFont();
-    }
+    const bool hasDestinationHint = RAND_GET_OPTION(RSK_WARP_SONG_HINTS) && RAND_GET_HINT(rh)->IsEnabled();
+    CustomMessage msg = hasDestinationHint ? ReadHintMessage(rh, MF_AUTO_FORMAT) : BuildMysteriousWarpMessage();
+    msg.LoadIntoFont();
     *loadFromMessageTable = false;
 }
 

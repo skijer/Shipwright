@@ -1677,7 +1677,8 @@ f32 BgCheck_RaycastFloorImpl(PlayState* play, CollisionContext* colCtx, u16 xpFl
         yIntersect -= 1.0f;
     }
     GameInteractor_ExecuteOnBgCheckRaycastFloor(colCtx, pos, actor, outPoly, outBgId, &yIntersect);
-    return yIntersect;
+    // Callers read outPoly whenever the height is valid: a hook may raise a floor, never invent one.
+    return *outPoly == NULL ? BGCHECK_Y_MIN : yIntersect;
 }
 
 /**

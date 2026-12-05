@@ -888,6 +888,26 @@ void TurnCell(PlayState* play, const Page& page, const std::vector<const Entry*>
     PlaySound(NA_SE_SY_CURSOR);
 }
 
+const char* FindDescription(const Entry& entry) {
+    if (entry.custom != nullptr) {
+        return entry.custom->pauseText != nullptr ? entry.custom->pauseText : entry.custom->getItemText;
+    }
+    if (entry.equipment != nullptr) {
+        return entry.equipment->pauseText != nullptr ? entry.equipment->pauseText : entry.equipment->getItemText;
+    }
+    return nullptr;
+}
+
+void DescribeEntry(PlayState* play, const Entry& entry) {
+    const char* text = FindDescription(entry);
+    if (text == nullptr) {
+        return;
+    }
+    PlaySound(NA_SE_SY_DECIDE);
+    CustomItemRegistry_ShowTextbox(play, text, true);
+    play->pauseCtx.unk_1E4 = 10;
+}
+
 void HandleInput(PlayState* play, const Page& page, const std::vector<Entry>& entries) {
     const auto kind = page.kind;
     auto& pause = play->pauseCtx;
@@ -938,13 +958,8 @@ void HandleInput(PlayState* play, const Page& page, const std::vector<Entry>& en
     }
     if (direction == 0 && selected != nullptr && pause.cursorSpecialPos == 0) {
         EquipEntry(play, *selected, *selected, page.cells[sCursor[kind]]);
-        if (selected->custom != nullptr && (buttons & BTN_CUP)) {
-            const char* description = selected->custom->pauseText;
-            const char* text = description != nullptr ? description : selected->custom->getItemText;
-            if (text != nullptr) {
-                CustomItemRegistry_ShowTextbox(play, text, true);
-                pause.unk_1E4 = 10;
-            }
+        if (buttons & BTN_CUP) {
+            DescribeEntry(play, *selected);
         }
     }
 }

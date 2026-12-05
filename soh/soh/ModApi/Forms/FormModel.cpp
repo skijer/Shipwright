@@ -49,6 +49,7 @@ struct DrawnPlayer {
 
 std::unordered_map<std::string, FormBody> sBodies;
 FormBody* sLocalBody = nullptr;
+const SOHFormDefinition* sLocalForm = nullptr;
 DrawnPlayer sDrawn;
 bool sIsDrawingPlayerActor = false;
 void** sSavedSkeleton = nullptr;
@@ -185,6 +186,18 @@ void SwapSkeleton(Actor* actor, PlayState* play, bool* drawVanilla) {
     player->skelAnime.dListCount = skeleton->dListCount;
 }
 
+void ResolvePauseSkeleton(void*** skeleton, int32_t* dListCount) {
+    if (sLocalBody == nullptr) {
+        return;
+    }
+    FlexSkeletonHeader* formSkeleton = SkeletonFor(*sLocalBody, !LINK_IS_ADULT);
+    if (formSkeleton == nullptr) {
+        return;
+    }
+    *skeleton = formSkeleton->sh.segment;
+    *dListCount = formSkeleton->dListCount;
+}
+
 void RestoreSkeleton(Actor* actor, PlayState* play) {
     sIsDrawingPlayerActor = false;
     sDrawn = DrawnPlayer{};
@@ -266,23 +279,51 @@ void ResolveFaceTextures(const char** eyes, const char** mouth) {
     MirrorFaceTexture(*body, mouth);
 }
 
-void HideOnFormBody(GIVanillaBehavior, bool* should, va_list) {
-    if (DrawnBody() != nullptr) {
+bool IsFormDrawn() {
+    if (!sIsDrawingPlayerActor) {
+        return sLocalForm != nullptr;
+    }
+    return sDrawn.isLocal ? sLocalForm != nullptr : sDrawn.otherPlayerForm != nullptr;
+}
+
+// A form's body is never Link's, even one drawn without a mirrored skeleton: no bracelet or gauntlets.
+void HideGearOnFormBody(GIVanillaBehavior, bool* should, va_list) {
+    if (IsFormDrawn()) {
         *should = false;
     }
+}
+
+// The pause preview starts from a cleared env color, so a skipped tint would draw the form's tinted parts black.
+void NeutralizeTunicOnFormBody(GIVanillaBehavior, bool* should, va_list args) {
+    if (!IsFormDrawn()) {
+        return;
+    }
+    const bool isPausePreviewLink = !sIsDrawingPlayerActor && sLocalForm->kind == SOH_FORM_KIND_TAKEOVER;
+    if (isPausePreviewLink) {
+        return;
+    }
+    if (sIsDrawingPlayerActor) {
+        *should = false;
+        return;
+    }
+    va_arg(args, void*);
+    *va_arg(args, Color_RGB8*) = Color_RGB8{ 255, 255, 255 };
 }
 
 } // namespace
 
 void FormModel_Init() {
-    for (GIVanillaBehavior flag : { VB_APPLY_TUNIC_COLOR, VB_DRAW_PLAYER_GAUNTLETS_AND_BOOTS }) {
-        GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnVanillaBehavior>(flag, HideOnFormBody);
-    }
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnVanillaBehavior>(
+        VB_DRAW_PLAYER_GAUNTLETS_AND_BOOTS, HideGearOnFormBody);
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnVanillaBehavior>(VB_APPLY_TUNIC_COLOR,
+                                                                                       NeutralizeTunicOnFormBody);
     for (int16_t actorId : { ACTOR_PLAYER, ACTOR_EN_OE2 }) {
         GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorDraw>(actorId, SwapSkeleton);
         GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorDrawEnd>(actorId, RestoreSkeleton);
     }
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerResolveLimbDraw>(ResolveLimbDraw);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPausePlayerResolveSkeleton>(ResolvePauseSkeleton);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPausePlayerResolveLimbDraw>(ResolveLimbDraw);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerResolveFaceTextures>(ResolveFaceTextures);
 }
 
@@ -304,6 +345,7 @@ const char* FormModel_GetDrawnOtherPlayerFormKey(void) {
 }
 
 void FormModel_SetActive(const SOHFormDefinition* form) {
+    sLocalForm = form;
     sLocalBody = FindBody(form);
     ForceNearLod(sLocalBody != nullptr);
 }

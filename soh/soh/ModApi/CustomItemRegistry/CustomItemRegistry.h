@@ -15,6 +15,14 @@ extern "C" {
 typedef enum {
     SOH_CUSTOM_ITEM_RANDO_ADVANCEMENT = 1 << 0,
     SOH_CUSTOM_ITEM_RANDO_PROGRESSIVE = 1 << 1,
+    // Plentiful pools hold no extra copy of it.
+    SOH_CUSTOM_ITEM_RANDO_NO_EXTRA_COPY = 1 << 2,
+    // Scarce and Minimal pools hold one copy less, so its chain never reaches the last level.
+    SOH_CUSTOM_ITEM_RANDO_SCARCE_DROP = 1 << 3,
+    // Plentiful pools hold an extra copy only while dungeon rewards can be anywhere.
+    SOH_CUSTOM_ITEM_RANDO_DUNGEON_REWARD = 1 << 4,
+    // Plentiful pools hold an extra copy only while songs can be anywhere.
+    SOH_CUSTOM_ITEM_RANDO_SONG = 1 << 5,
 } SOHCustomItemRandomizerFlags;
 
 typedef enum {
@@ -47,6 +55,7 @@ typedef enum {
 typedef enum {
     SOH_ITEM_HIDE_FROM_SAVE_EDITOR = 1 << 0,
     SOH_ITEM_HIDE_FROM_KALEIDO = 1 << 1,
+    SOH_ITEM_LIST_AS_RANDO_COLLECTIBLE = 1 << 2,
 } SOHItemPresentationFlags;
 
 typedef enum {
@@ -84,6 +93,9 @@ typedef struct {
     bool poolModeInvert;
     const int32_t* poolSources;
     uint16_t poolSourceCount;
+    // The RandomizerGet that is this same item: a pool holding it takes no copy of this one, and receiving it owns
+    // both.
+    int32_t nativeTwin;
 } SOHCustomItemRandomizer;
 
 typedef struct {

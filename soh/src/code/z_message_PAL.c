@@ -12,6 +12,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
+#include "soh/ModApi/Forms/FormRegistry.h"
 #include "soh/Fleet/FleetForeignItems.h"
 #include "soh/OTRGlobals.h"
 #include "soh/SaveManager.h"
@@ -140,13 +141,19 @@ void Message_ResetOcarinaNoteState(void) {
     }
 }
 
+// The instrument the player's own notes sound with: the worn form's, or the ocarina.
+static u8 Message_GetPlayerOcarinaInstrument(void) {
+    u8 formInstrument = FormRegistry_GetOcarinaInstrument();
+    return formInstrument != OCARINA_INSTRUMENT_OFF ? formInstrument : OCARINA_INSTRUMENT_DEFAULT;
+}
+
 void Message_UpdateOcarinaGame(PlayState* play) {
     MessageContext* msgCtx = &play->msgCtx;
 
     play->msgCtx.msgMode++;
 
     if (play->msgCtx.msgMode == MSGMODE_MEMORY_GAME_PLAYER_PLAYING) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+        AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
         msgCtx->ocarinaStaff = AudioOcarina_GetPlayingStaff();
         msgCtx->ocarinaStaff->pos = sOcarinaButtonIndexBufPos = 0;
         AudioOcarina_Start((1 << OCARINA_SONG_MEMORY_GAME) + 0x8000);
@@ -3418,7 +3425,9 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
             case MSGMODE_OCARINA_STARTING:
             case MSGMODE_SONG_DEMONSTRATION_STARTING:
             case MSGMODE_SONG_PLAYBACK_STARTING:
-                AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+                AudioOcarina_SetInstrument(msgCtx->msgMode == MSGMODE_SONG_DEMONSTRATION_STARTING
+                                               ? OCARINA_INSTRUMENT_DEFAULT
+                                               : Message_GetPlayerOcarinaInstrument());
                 msgCtx->ocarinaStaff = AudioOcarina_GetPlayingStaff();
                 msgCtx->ocarinaStaff->pos = sOcarinaButtonIndexBufPos = 0;
                 play->msgCtx.ocarinaMode = OCARINA_MODE_01;
@@ -3702,14 +3711,16 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                         Message_DrawText(play, &gfx);
                     }
                     AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
-                    AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+                    AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
                     AudioOcarina_SetPlaybackSong(msgCtx->lastPlayedSong + 1, 1);
                 } else {
                     AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
-                    AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+                    AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
                 }
                 if (msgCtx->lastPlayedSong != OCARINA_SONG_SCARECROW_SPAWN) {
-                    Audio_PlayFanfare(sOcarinaSongFanfares[msgCtx->lastPlayedSong]);
+                    if (!FormRegistry_PlaySongJingle(msgCtx->lastPlayedSong)) {
+                        Audio_PlayFanfare(sOcarinaSongFanfares[msgCtx->lastPlayedSong]);
+                    }
                     Audio_SetSfxBanksMute(0x20);
                 }
                 play->msgCtx.ocarinaMode = OCARINA_MODE_01;
@@ -3927,7 +3938,7 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                 // "Scarecrow Recording Initialization"
                 osSyncPrintf("案山子録音 初期化\n");
                 AudioOcarina_SetRecordingState(OCARINA_RECORD_SCARECROW_LONG);
-                AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+                AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
                 msgCtx->ocarinaStaff = AudioOcarina_GetRecordingStaff();
                 msgCtx->ocarinaStaff->pos = sOcarinaButtonIndexBufPos = 0;
                 sOcarinaButtonIndexBufLen = 0;
@@ -4025,7 +4036,7 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                 break;
             case MSGMODE_SCARECROW_RECORDING_START:
                 AudioOcarina_SetRecordingState(OCARINA_RECORD_SCARECROW_SPAWN);
-                AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+                AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
                 msgCtx->msgMode = MSGMODE_SCARECROW_RECORDING_ONGOING;
                 if (gSaveContext.language == LANGUAGE_JPN && !sDisplayNextMessageAsEnglish) {
                     Message_DrawTextJPN(play, &gfx);
@@ -4190,7 +4201,7 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                 }
                 break;
             case MSGMODE_FROGS_START:
-                AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
+                AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
                 msgCtx->ocarinaStaff = AudioOcarina_GetPlayingStaff();
                 msgCtx->ocarinaStaff->pos = sOcarinaButtonIndexBufPos = 0;
                 play->msgCtx.ocarinaMode = OCARINA_MODE_01;

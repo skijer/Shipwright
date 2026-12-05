@@ -10,6 +10,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/draw.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
+#include "soh/ModApi/Forms/FormRegistry.h"
 #include "soh/ResourceManagerHelpers.h"
 
 #include <stdlib.h>
@@ -811,7 +812,7 @@ s32 Player_GetStrength(void) {
 u8 Player_GetMask(PlayState* play) {
     Player* this = GET_PLAYER(play);
 
-    return this->currentMask;
+    return this->currentMask != PLAYER_MASK_NONE ? this->currentMask : FormRegistry_GetWornMask();
 }
 
 Player* Player_UnsetMask(PlayState* play) {
@@ -1069,6 +1070,20 @@ Gfx* sBootDListGroups[][2] = {
     { gLinkAdultLeftHoverBootDL, gLinkAdultRightHoverBootDL }, // PLAYER_BOOTS_HOVER
 };
 
+// The torso is the last limb drawn, so whatever an item drawn in a hand leaves in the env color would tint it.
+static bool sIsTunicTinted;
+static Color_RGB8 sTunicTint;
+
+static void Player_RestoreTunicTint(PlayState* play) {
+    if (!sIsTunicTinted) {
+        return;
+    }
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetEnvColor(POLY_OPA_DISP++, sTunicTint.r, sTunicTint.g, sTunicTint.b, 0);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dListCount, s32 lod, s32 tunic, s32 boots,
                      s32 face, OverrideLimbDrawOpa overrideLimbDraw, PostLimbDrawOpa postLimbDraw, void* data) {
     Color_RGB8* color;
@@ -1112,7 +1127,9 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
     Color_RGB8 sTemp = Player_GetTunicColor(tunic);
     color = &sTemp;
 
-    if (GameInteractor_Should(VB_APPLY_TUNIC_COLOR, true, data, color)) {
+    sIsTunicTinted = GameInteractor_Should(VB_APPLY_TUNIC_COLOR, true, data, color);
+    if (sIsTunicTinted) {
+        sTunicTint = *color;
         gDPSetEnvColor(POLY_OPA_DISP++, color->r, color->g, color->b, 0);
     }
 
@@ -2042,6 +2059,7 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
         CustomItemRegistry_DrawHeld(this, play);
     }
     GameInteractor_ExecuteOnPlayerPostLimbDraw(play, this, limbIndex);
+    Player_RestoreTunicTint(play);
 }
 
 u32 func_80091738(PlayState* play, u8* segment, SkelAnime* skelAnime) {
@@ -2074,62 +2092,90 @@ u8 sPauseModelGroupBySword[] = {
     PLAYER_MODELGROUP_BGS,              // PLAYER_SWORD_BIGGORON
 };
 
-s32 Player_OverrideLimbDrawPause(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot, void* arg) {
-    u8* playerSwordAndShield = arg;
-    // SOH: Ensure positive value from playerSwordAndShield[] to avoid OOB array access.
-    //      This can occur in the case where playerSwordAndShield[0] is PLAYER_SWORD_NONE
-    u8 modelGroup =
-        sPauseModelGroupBySword[playerSwordAndShield[0] > 0 ? playerSwordAndShield[0] - PLAYER_SWORD_KOKIRI : 0];
-    s32 type;
-    s32 dListOffset = 0;
-    Gfx** dLists;
-    size_t ptrSize = sizeof(uint32_t);
+typedef struct {
+    u8 modelGroup;
+    u8 leftHandType;
+    u8 rightHandType;
+    u8 sheathType;
+    s8 currentShield;
+} PlayerModelPose;
 
-    if ((modelGroup == PLAYER_MODELGROUP_SWORD_AND_SHIELD) && !LINK_IS_ADULT &&
-        (playerSwordAndShield[1] == PLAYER_SHIELD_HYLIAN)) {
+static PlayerModelPose Player_GetModelPose(Player* player) {
+    PlayerModelPose pose = { player->modelGroup, player->leftHandType, player->rightHandType, player->sheathType,
+                             player->currentShield };
+    return pose;
+}
+
+static void Player_SetModelPose(Player* player, PlayerModelPose pose) {
+    player->modelGroup = pose.modelGroup;
+    player->leftHandType = pose.leftHandType;
+    player->rightHandType = pose.rightHandType;
+    player->sheathType = pose.sheathType;
+    player->currentShield = pose.currentShield;
+}
+
+static PlayerModelPose Player_GetPausePose(s32 sword, s32 shield) {
+    // SOH: Ensure positive value from sword to avoid OOB array access when it is PLAYER_SWORD_NONE.
+    u8 modelGroup = sPauseModelGroupBySword[sword > 0 ? sword - PLAYER_SWORD_KOKIRI : 0];
+
+    if ((modelGroup == PLAYER_MODELGROUP_SWORD_AND_SHIELD) && !LINK_IS_ADULT && (shield == PLAYER_SHIELD_HYLIAN)) {
         modelGroup = PLAYER_MODELGROUP_CHILD_HYLIAN_SHIELD;
     }
 
+    u8* types = gPlayerModelTypes[modelGroup];
+    // SOH: A swordless Link holds an open hand, not the group's sword-holding one.
+    u8 leftHandType = sword == PLAYER_SWORD_NONE ? PLAYER_MODELTYPE_LH_OPEN : types[PLAYER_MODELGROUPENTRY_LEFT_HAND];
+    PlayerModelPose pose = { modelGroup, leftHandType, types[PLAYER_MODELGROUPENTRY_RIGHT_HAND],
+                             types[PLAYER_MODELGROUPENTRY_SHEATH], shield };
+    return pose;
+}
+
+static bool Player_ResolvePauseEquipmentDList(Player* player, s32 limbIndex, Gfx** dList) {
+    s32 type;
+    s32 dListOffset = 0;
+
     if (limbIndex == PLAYER_LIMB_L_HAND) {
-        type = gPlayerModelTypes[modelGroup][PLAYER_MODELGROUPENTRY_LEFT_HAND];
+        type = player->leftHandType;
         sLeftHandType = type;
-
-        // SOH: Handle unexpected swordless case. Previously OOB array access is avoided, but we want the
-        //      hand model-type to be set to open (otherwise it is set to holding sword model-type)
-        if (playerSwordAndShield[0] == PLAYER_SWORD_NONE) {
-            type = PLAYER_MODELTYPE_LH_OPEN;
-        }
-
         if ((type == PLAYER_MODELTYPE_LH_BGS) && (gSaveContext.swordHealth <= 0.0f)) {
             dListOffset = 4;
         }
     } else if (limbIndex == PLAYER_LIMB_R_HAND) {
-        type = gPlayerModelTypes[modelGroup][PLAYER_MODELGROUPENTRY_RIGHT_HAND];
+        type = player->rightHandType;
         sRightHandType = type;
         if (type == PLAYER_MODELTYPE_RH_SHIELD) {
-            dListOffset = playerSwordAndShield[1] * ptrSize;
+            dListOffset = player->currentShield * 4;
         }
     } else if (limbIndex == PLAYER_LIMB_SHEATH) {
-        type = gPlayerModelTypes[modelGroup][PLAYER_MODELGROUPENTRY_SHEATH];
+        type = player->sheathType;
         if ((type == PLAYER_MODELTYPE_SHEATH_18) || (type == PLAYER_MODELTYPE_SHEATH_19)) {
-            dListOffset = playerSwordAndShield[1] * ptrSize;
+            dListOffset = player->currentShield * 4;
         }
-    } else if (limbIndex == PLAYER_LIMB_WAIST) {
-        type = gPlayerModelTypes[modelGroup][PLAYER_MODELGROUPENTRY_WAIST];
-
-        if (Player_IsCustomLinkModel()) {
-            return 0;
-        }
+    } else if (limbIndex == PLAYER_LIMB_WAIST && !Player_IsCustomLinkModel()) {
+        type = gPlayerModelTypes[player->modelGroup][PLAYER_MODELGROUPENTRY_WAIST];
     } else {
-        return 0;
+        return false;
     }
 
-    dLists = &sPlayerDListGroups[type][gSaveContext.linkAge];
-    *dList = dLists[dListOffset];
+    *dList = sPlayerDListGroups[type][gSaveContext.linkAge + dListOffset];
+    return true;
+}
 
-    GameInteractor_Should(VB_PLAYER_OVERRIDE_LIMB_DRAW_PAUSE, true, limbIndex, dList, GET_PLAYER(play), play);
+// Assumes arg is the local player, posed as the preview by Player_DrawPauseImpl.
+s32 Player_OverrideLimbDrawPause(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot, void* arg) {
+    Player* player = arg;
+    Gfx* limbDList = *dList;
 
+    if (Player_ResolvePauseEquipmentDList(player, limbIndex, dList)) {
+        GameInteractor_Should(VB_PLAYER_OVERRIDE_LIMB_DRAW_PAUSE, true, limbIndex, dList, player, play);
+    }
+    GameInteractor_ExecuteOnPausePlayerResolveLimbDraw(player, limbIndex, dList, limbDList, pos);
     return 0;
+}
+
+static void Player_PostLimbDrawPause(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, void* arg) {
+    GameInteractor_ExecuteOnPausePlayerPostLimbDraw(play, arg, limbIndex);
+    Player_RestoreTunicTint(play);
 }
 
 #include <overlays/actors/ovl_Demo_Effect/z_demo_effect.h>
@@ -2157,7 +2203,6 @@ void Player_DrawPauseImpl(PlayState* play, void* gameplayKeep, void* linkObject,
                            (PAUSE_EQUIP_PLAYER_WIDTH / 2) << 2, (PAUSE_EQUIP_PLAYER_HEIGHT / 2) << 2, G_MAXZ / 2, 0 };
     static Lights1 lights1 = gdSPDefLights1(80, 80, 80, 255, 255, 255, 84, 84, -84);
     static Vec3f lightDir = { 89.8f, 0.0f, 89.8f };
-    u8 playerSwordAndShield[2];
     Gfx* opaRef;
     Gfx* xluRef;
     u16 perspNorm;
@@ -2235,9 +2280,6 @@ void Player_DrawPauseImpl(PlayState* play, void* gameplayKeep, void* linkObject,
 
     gSPMatrix(POLY_OPA_DISP++, lookAtMtx, G_MTX_NOPUSH | G_MTX_MUL | G_MTX_PROJECTION);
 
-    playerSwordAndShield[0] = sword;
-    playerSwordAndShield[1] = shield;
-
     Matrix_SetTranslateRotateYXZ(
         pos->x - ((CVarGetInteger(CVAR_ENHANCEMENT("PauseMenuAnimatedLink"), 0) && LINK_AGE_IN_YEARS == YEARS_ADULT)
                       ? 25
@@ -2258,8 +2300,17 @@ void Player_DrawPauseImpl(PlayState* play, void* gameplayKeep, void* linkObject,
 
     gSPSegment(POLY_OPA_DISP++, 0x0C, gCullBackDList);
 
-    Player_DrawImpl(play, skelAnime->skeleton, skelAnime->jointTable, skelAnime->dListCount, 0, tunic, boots, 0,
-                    Player_OverrideLimbDrawPause, NULL, &playerSwordAndShield);
+    Player* player = GET_PLAYER(play);
+    PlayerModelPose worldPose = Player_GetModelPose(player);
+    void** skeleton = skelAnime->skeleton;
+    s32 dListCount = skelAnime->dListCount;
+
+    GameInteractor_ExecuteOnPausePlayerResolveSkeleton(&skeleton, &dListCount);
+    // Appearance hooks read the hands and sheath off the player, so it wears the preview's pose for this draw only.
+    Player_SetModelPose(player, Player_GetPausePose(sword, shield));
+    Player_DrawImpl(play, skeleton, skelAnime->jointTable, dListCount, 0, tunic, boots, 0, Player_OverrideLimbDrawPause,
+                    Player_PostLimbDrawPause, player);
+    Player_SetModelPose(player, worldPose);
 
     if (CVarGetInteger(CVAR_GENERAL("PauseMenuAnimatedLinkTriforce"), 0)) {
         Matrix_SetTranslateRotateYXZ(pos->x - (LINK_AGE_IN_YEARS == YEARS_ADULT ? 25 : 0),

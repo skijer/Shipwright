@@ -47,6 +47,12 @@ DEFINE_HOOK(OnPlayerFilterInput, (Player * player, Input* input));
 DEFINE_HOOK(OnPlayerPostLimbDraw, (PlayState * play, Player* player, int32_t limbIndex));
 DEFINE_HOOK(OnPlayerResolveFaceTextures, (const char** eyes, const char** mouth));
 DEFINE_HOOK(OnPlayerResolveLimbDraw, (Player * player, int32_t limbIndex, Gfx** dList, Gfx* limbDList, Vec3f* pos));
+// SOH [Unbound] the pause menu's Link preview: opt-in, as gameplay limb hooks may move colliders or capture matrices.
+// The local player wears the preview's hands, sheath and shield while these run.
+DEFINE_HOOK(OnPausePlayerResolveSkeleton, (void*** skeleton, int32_t* dListCount));
+DEFINE_HOOK(OnPausePlayerResolveLimbDraw,
+            (Player * player, int32_t limbIndex, Gfx** dList, Gfx* limbDList, Vec3f* pos));
+DEFINE_HOOK(OnPausePlayerPostLimbDraw, (PlayState * play, Player* player, int32_t limbIndex));
 DEFINE_HOOK(OnPlayerResolveForm, (Player * player, const char** formKey));
 DEFINE_HOOK(OnPlayerResolveHeldCustomItem, (Player * player, const char** itemKey));
 DEFINE_HOOK(OnPlayerResolveWornCustomItems, (Player * player, const char* const** itemKeys, uint32_t* count));

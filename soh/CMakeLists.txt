@@ -493,11 +493,12 @@ endif()
 set(UNBOUND_MOD_POLICY "open" CACHE STRING
     "Native mods: open (load all), ask (unsigned ones need the player's yes), signed (only sign-mod signatures)")
 set_property(CACHE UNBOUND_MOD_POLICY PROPERTY STRINGS open ask signed)
-# Only the loader reads the policy, so switching it rebuilds one file and the link.
+# Only the loader and the updater (which picks the matching edition) read the policy, so switching it rebuilds two files.
+set(UNBOUND_MOD_POLICY_SOURCES soh/ModApi/ModLoader.cpp soh/ModApi/ModStore/StoreUpdater.cpp)
 if(UNBOUND_MOD_POLICY STREQUAL "ask")
-    set_source_files_properties(soh/ModApi/ModLoader.cpp PROPERTIES COMPILE_DEFINITIONS UNBOUND_MOD_POLICY_ASK)
+    set_source_files_properties(${UNBOUND_MOD_POLICY_SOURCES} PROPERTIES COMPILE_DEFINITIONS UNBOUND_MOD_POLICY_ASK)
 elseif(UNBOUND_MOD_POLICY STREQUAL "signed")
-    set_source_files_properties(soh/ModApi/ModLoader.cpp PROPERTIES COMPILE_DEFINITIONS UNBOUND_MOD_POLICY_SIGNED)
+    set_source_files_properties(${UNBOUND_MOD_POLICY_SOURCES} PROPERTIES COMPILE_DEFINITIONS UNBOUND_MOD_POLICY_SIGNED)
 elseif(NOT UNBOUND_MOD_POLICY STREQUAL "open")
     message(FATAL_ERROR "UNBOUND_MOD_POLICY must be open, ask or signed")
 endif()

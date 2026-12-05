@@ -31,8 +31,8 @@ const std::map<RandomizerGet, std::vector<RandomizerGet>*> poolForItem = {
     { RG_BOMBCHU_20, &lesserPool }
 };
 
-void AddItemToPool(RandomizerGet item, int plentifulCount, size_t balancedCount, size_t scarceCount = 1,
-                   size_t minimalCount = 1, bool iceTrapModel = true) {
+void AddItemToPool(RandomizerGet item, int plentifulCount, size_t balancedCount, size_t scarceCount,
+                   size_t minimalCount, bool iceTrapModel) {
     if (VanillaItems_IsRandoItemSuppressed(item)) {
         return;
     }
@@ -338,15 +338,12 @@ void GenerateItemPool() {
     }
 
     bool rewardIceTraps = ctx->GetOption(RSK_SHUFFLE_DUNGEON_REWARDS).Get() >= RO_DUNGEON_REWARDS_OWN_DUNGEON;
-    AddFixedItemToPool(RG_KOKIRI_EMERALD, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_GORON_RUBY, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_ZORA_SAPPHIRE, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_FOREST_MEDALLION, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_FIRE_MEDALLION, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_WATER_MEDALLION, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_SPIRIT_MEDALLION, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_SHADOW_MEDALLION, 1, rewardIceTraps);
-    AddFixedItemToPool(RG_LIGHT_MEDALLION, 1, rewardIceTraps);
+    const int plentifulRewards = ctx->GetOption(RSK_SHUFFLE_DUNGEON_REWARDS).Is(RO_DUNGEON_REWARDS_ANYWHERE) ? 2 : 1;
+    for (RandomizerGet reward :
+         { RG_KOKIRI_EMERALD, RG_GORON_RUBY, RG_ZORA_SAPPHIRE, RG_FOREST_MEDALLION, RG_FIRE_MEDALLION,
+           RG_WATER_MEDALLION, RG_SPIRIT_MEDALLION, RG_SHADOW_MEDALLION, RG_LIGHT_MEDALLION }) {
+        AddItemToPool(reward, plentifulRewards, 1, 1, 1, rewardIceTraps);
+    }
 
     if (ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_TOTAL).Get() > 0) {
         AddFixedItemToPool(RG_TRIFORCE_PIECE, ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_TOTAL).Get(), false);
@@ -648,11 +645,11 @@ void GenerateItemPool() {
     if (ctx->GetOption(RSK_SHUFFLE_ENEMY_SOULS)) {
         for (int soul = RG_SOUL_ENEMY_ANUBIS; soul <= RG_SOUL_ENEMY_WOLFOS; soul++) {
             if (!EnemyPlacement_IsSeedSoulItemExcluded(static_cast<RandomizerGet>(soul))) {
-                AddItemToPool(static_cast<RandomizerGet>(soul), 1, 1, 1, 1, false);
+                AddItemToPool(static_cast<RandomizerGet>(soul), 2, 1, 1, 1, false);
             }
         }
         for (RandomizerGet soul : EnemyPlacement_GetSeedCustomSoulItems(false)) {
-            AddItemToPool(soul, 1, 1, 1, 1, false);
+            AddItemToPool(soul, 2, 1, 1, 1, false);
         }
     }
 
@@ -675,7 +672,7 @@ void GenerateItemPool() {
         AddItemToPool(RG_BONGO_BONGO_SOUL, 2, 1, 1, 1);
         AddItemToPool(RG_TWINROVA_SOUL, 2, 1, 1, 1);
         for (RandomizerGet soul : EnemyPlacement_GetSeedCustomSoulItems(true)) {
-            AddItemToPool(soul, 1, 1, 1, 1, false);
+            AddItemToPool(soul, 2, 1, 1, 1, false);
         }
     }
 

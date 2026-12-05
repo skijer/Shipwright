@@ -453,7 +453,7 @@ bool KaleidoItemManager_GetPoolEntry(const char* key, uint32_t index, SOHItemPoo
 bool KaleidoItemManager_GetPlacement(const char* key, SOHCustomItemPlacement* placement) {
     const auto* definition = CustomItemRegistry_Find(key);
     if (definition == nullptr || placement == nullptr ||
-        (definition->presentationFlags & SOH_ITEM_HIDE_FROM_KALEIDO) != 0) {
+        (definition->presentationFlags & (SOH_ITEM_HIDE_FROM_KALEIDO | SOH_ITEM_LIST_AS_RANDO_COLLECTIBLE)) != 0) {
         return false;
     }
     int page = CVarGetInteger(PlacementCvar(key, "Page").c_str(), definition->preferredPage);

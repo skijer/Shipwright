@@ -43,6 +43,10 @@ void GameInteractor_ExecuteOnPlayerPostLimbDraw(PlayState* play, Player* player,
 void GameInteractor_ExecuteOnPlayerResolveFaceTextures(const char** eyes, const char** mouth);
 void GameInteractor_ExecuteOnPlayerResolveLimbDraw(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDList,
                                                    Vec3f* pos);
+void GameInteractor_ExecuteOnPausePlayerResolveSkeleton(void*** skeleton, int32_t* dListCount);
+void GameInteractor_ExecuteOnPausePlayerResolveLimbDraw(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDList,
+                                                        Vec3f* pos);
+void GameInteractor_ExecuteOnPausePlayerPostLimbDraw(PlayState* play, Player* player, int32_t limbIndex);
 bool GameInteractor_ExecuteOnResolveItemGive(PlayState* play, uint8_t* item);
 bool GameInteractor_ExecuteOnGetItemDraw(PlayState* play, GetItemEntry* entry);
 void GameInteractor_ExecuteOnGetItemDrawPost(PlayState* play, GetItemEntry* entry);

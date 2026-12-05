@@ -26,6 +26,7 @@ extern "C" {
 #include "soh/ModApi/TimeControl/TimeControl.h"
 #include "soh/ModApi/AudioMix/AudioMix.h"
 #include "soh/ModApi/Timers/Timers.h"
+#include "soh/ModApi/Lens/Lens.h"
 #include "soh/ModApi/PlayerInput/PlayerInput.h"
 #include "soh/ModApi/RandoLogic/RandoLogic.h"
 #include "soh/ModApi/RandoInfCustom/RandoInfCustom.h"
@@ -235,6 +236,9 @@ typedef struct {
     const char* (*GetDeclaredQuest)(void);
     // A hook that runs whether the mod's quest is awake or asleep; on a mod without a quest, RegisterHookByName.
     bool (*RegisterPersistentHookByName)(const char* name, void* callback);
+    // The Lens of Truth stays on while any owner claims it; showsCircle false reveals across the whole screen.
+    bool (*RequestLens)(const char* owner, bool showsCircle);
+    void (*ReleaseLens)(const char* owner);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \

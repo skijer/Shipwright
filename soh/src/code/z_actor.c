@@ -9,6 +9,7 @@
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
 #include "objects/object_bdoor/object_bdoor.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
+#include "soh/ModApi/Lens/Lens.h"
 #include "soh/ObjectExtension/ActorListIndex.h"
 #include "soh/frame_interpolation.h"
 #include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
@@ -2947,6 +2948,18 @@ void Actor_DrawLensActors(PlayState* play, s32 numInvisibleActors, Actor** invis
     Actor** invisibleActor;
     GraphicsContext* gfxCtx;
     s32 i;
+
+    // Without the circle the reveal covers the whole screen. The LensMode names read backwards: in a
+    // HIDE_ACTORS room the lens reveals hidden actors, in a SHOW_ACTORS room it makes fake geometry vanish.
+    if (!Lens_ShowsCircle()) {
+        if (play->roomCtx.curRoom.lensMode != LENS_MODE_SHOW_ACTORS) {
+            invisibleActor = &invisibleActors[0];
+            for (i = 0; i < numInvisibleActors; i++) {
+                Actor_Draw(play, *(invisibleActor++));
+            }
+        }
+        return;
+    }
 
     gfxCtx = play->state.gfxCtx;
 

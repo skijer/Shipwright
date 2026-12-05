@@ -168,6 +168,20 @@ void GameInteractor_ExecuteOnPlayerResolveLimbDraw(Player* player, int32_t limbI
                                                                                     pos);
 }
 
+void GameInteractor_ExecuteOnPausePlayerResolveSkeleton(void*** skeleton, int32_t* dListCount) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnPausePlayerResolveSkeleton>(skeleton, dListCount);
+}
+
+void GameInteractor_ExecuteOnPausePlayerResolveLimbDraw(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDList,
+                                                        Vec3f* pos) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnPausePlayerResolveLimbDraw>(player, limbIndex, dList,
+                                                                                         limbDList, pos);
+}
+
+void GameInteractor_ExecuteOnPausePlayerPostLimbDraw(PlayState* play, Player* player, int32_t limbIndex) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnPausePlayerPostLimbDraw>(play, player, limbIndex);
+}
+
 bool GameInteractor_ExecuteOnResolveItemGive(PlayState* play, uint8_t* item) {
     bool handled = false;
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnResolveItemGive>(play, item, &handled);

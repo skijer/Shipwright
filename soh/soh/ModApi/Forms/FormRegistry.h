@@ -70,6 +70,12 @@ typedef struct {
     Vec3f transformGlowOffset;
     float transformGlowScale;
     bool isAdult;
+    // The vanilla PlayerMask NPCs see while the form is worn (Player_GetMask); PLAYER_MASK_NONE for none.
+    uint8_t wornMask;
+    // The OCARINA_INSTRUMENT_* the player's own notes sound with; 0 keeps the ocarina.
+    uint8_t ocarinaInstrument;
+    // Majora's Mask ocarina instrument that sings the song jingle in place of the ocarina; 0 keeps the jingle.
+    uint8_t songVoice;
 } SOHFormDefinition;
 
 #define SOH_FORM_DEFINITION_MIN_SIZE (offsetof(SOHFormDefinition, draw) + sizeof(((SOHFormDefinition*)0)->draw))
@@ -93,6 +99,11 @@ bool FormRegistry_IsActive(const char* key);
 bool FormRegistry_IsSuspended(void);
 const char* FormRegistry_GetCurrentKey(void);
 bool FormRegistry_IsCurrentFormIn(const char* const* formKeys, uint32_t formKeyCount);
+uint8_t FormRegistry_GetWornMask(void);
+uint8_t FormRegistry_GetOcarinaInstrument(void);
+uint8_t FormRegistry_GetSongVoice(void);
+// True when the worn form sang the song's jingle itself, so the caller skips the fanfare.
+bool FormRegistry_PlaySongJingle(int32_t song);
 bool FormRegistry_IsEquipSlotFixed(int32_t equipType);
 
 #ifdef __cplusplus

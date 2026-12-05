@@ -4508,7 +4508,12 @@ s32 func_80837818(Player* this) {
     return sp18;
 }
 
+static ColliderQuadInit D_80854650;
+
 void func_80837918(Player* this, s32 quadIndex, u32 dmgFlags) {
+    // Mods change AT_ON and the damage, which vanilla sets only once per scene: arming a swing restores both.
+    this->meleeWeaponQuads[quadIndex].base.atFlags |= AT_ON;
+    this->meleeWeaponQuads[quadIndex].info.toucher.damage = D_80854650.info.toucher.damage;
     this->meleeWeaponQuads[quadIndex].info.toucher.dmgFlags = dmgFlags;
 
     if (dmgFlags == 2) {
@@ -9822,7 +9827,8 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
                         func_80843E14(this, NA_SE_VO_LI_FALL_L);
                     }
 
-                    if (!GameInteractor_GetDisableLedgeGrabsActive() &&
+                    if (GameInteractor_Should(VB_PLAYER_GRAB_LEDGE, !GameInteractor_GetDisableLedgeGrabsActive(),
+                                              this) &&
                         (this->actor.bgCheckFlags & BGCHECKFLAG_PLAYER_WALL_INTERACT) &&
                         !(this->stateFlags2 & PLAYER_STATE2_HOPPING) &&
                         !(this->stateFlags1 & (PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_IN_WATER)) &&

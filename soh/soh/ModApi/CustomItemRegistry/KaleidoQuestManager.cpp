@@ -85,6 +85,26 @@ void ResolvePointName(PlayState* play, uint16_t item, const char** namePath) {
     }
 }
 
+void DescribePointOnCUp(PlayState* play, Input* input, bool* handled) {
+    if (*handled || !CHECK_BTN_ALL(input->press.button, BTN_CUP) || play->pauseCtx.pageIndex != PAUSE_QUEST ||
+        play->pauseCtx.cursorSpecialPos != 0 || ModLayout_IsActive(SOH_LAYOUT_COLLECTABLES)) {
+        return;
+    }
+    const SOHCustomItemDefinition* claim =
+        FindClaimOnPage(ShownPage(), static_cast<uint8_t>(play->pauseCtx.cursorPoint[PAUSE_QUEST]));
+    if (claim == nullptr) {
+        return;
+    }
+    const char* text = claim->pauseText != nullptr ? claim->pauseText : claim->getItemText;
+    if (text == nullptr) {
+        return;
+    }
+    PlayPauseSfx(NA_SE_SY_DECIDE);
+    CustomItemRegistry_ShowTextbox(play, text, true);
+    play->pauseCtx.unk_1E4 = 10;
+    *handled = true;
+}
+
 bool IsDrawnByVanilla(uint8_t point) {
     return KaleidoQuestManager_IsVanillaPageShown() && CHECK_QUEST_ITEM(point);
 }
@@ -176,5 +196,6 @@ void KaleidoQuestManager_DrawPoints(PlayState* play) {
 
 void KaleidoQuestManager_Init(void) {
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnKaleidoResolveName>(ResolvePointName);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnKaleidoInput>(DescribePointOnCUp);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnLoadGame>([](int32_t) { sShownExtraPage.reset(); });
 }

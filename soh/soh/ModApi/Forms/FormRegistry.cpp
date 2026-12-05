@@ -21,6 +21,7 @@
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/CustomEquipRegistry/CustomEquipRegistry.h"
 #include "soh/ModApi/Forms/FormTransform.h"
+#include "soh/ModApi/ModApi.h"
 #include "soh/ModApi/Forms/FormModel.h"
 
 extern "C" {
@@ -36,6 +37,9 @@ s32 Player_IsDrivenByGame(PlayState* play, Player* player);
 namespace {
 
 constexpr const char* SaveSection = "forms";
+
+// Published by mm_assets, which owns the Majora's Mask voices.
+constexpr const char* SongJingleService = "mm.ocarina.jingle";
 
 struct RegisteredForm {
     std::string owner;
@@ -690,6 +694,27 @@ bool FormRegistry_IsCurrentFormIn(const char* const* formKeys, uint32_t formKeyC
         }
     }
     return false;
+}
+
+uint8_t FormRegistry_GetWornMask(void) {
+    return sActiveForm == nullptr ? PLAYER_MASK_NONE : sActiveForm->definition.wornMask;
+}
+
+uint8_t FormRegistry_GetOcarinaInstrument(void) {
+    return sActiveForm == nullptr ? OCARINA_INSTRUMENT_OFF : sActiveForm->definition.ocarinaInstrument;
+}
+
+uint8_t FormRegistry_GetSongVoice(void) {
+    return sActiveForm == nullptr ? 0 : sActiveForm->definition.songVoice;
+}
+
+bool FormRegistry_PlaySongJingle(int32_t song) {
+    const uint8_t voice = FormRegistry_GetSongVoice();
+    if (voice == 0) {
+        return false;
+    }
+    auto sing = reinterpret_cast<bool (*)(uint8_t, int32_t)>(ModApi_Get()->FindService(SongJingleService));
+    return sing != nullptr && sing(voice, song);
 }
 
 bool FormRegistry_IsEquipSlotFixed(int32_t equipType) {

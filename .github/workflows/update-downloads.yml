@@ -108,7 +108,9 @@ jobs:
         BASE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nei-unbound-release"
         python mod-sdk/tools/release_manifest.py build --version "$VERSION" \
                --page "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/nei-unbound-release" --release-base "$BASE" \
+               --unsafe-release-base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nei-unbound-modders" \
                --asset "windows_x64=dist/public/$PROJECT-windows.zip" --asset "darwin=dist/public/$PROJECT-mac.zip" \
+               --asset "windows_x64_unsafe=dist/modders/$PROJECT-unbound-unsafe-windows.zip" \
                --asset "linux_x64=dist/public/$PROJECT-linux.zip" --output release-payload.json
         python mod-sdk/tools/mod_signature.py sign-document release-payload.json --kind release \
                --output dist/public/unbound-release.json

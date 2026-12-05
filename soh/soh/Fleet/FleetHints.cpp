@@ -5,9 +5,12 @@
 #include <unordered_set>
 #include <utility>
 
+#include <spdlog/spdlog.h>
+
 #include "soh/Enhancements/randomizer/3drando/hints.hpp"
 #include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/Enhancements/randomizer/randomizerEnumStrings.h"
+#include "soh/Enhancements/randomizer/rng.h"
 #include "soh/Enhancements/randomizer/randomizer_check_objects.h"
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/Enhancements/randomizer/trial.h"
@@ -292,7 +295,66 @@ nlohmann::json DumpRequiredTrials() {
     return trials;
 }
 
+RandomizerHint FindStaticHint(const std::string& type, const std::string& checkName) {
+    static const std::string staticPrefix = "__STATIC__";
+    if (type == "altarChild") {
+        return RH_ALTAR_CHILD;
+    }
+    if (type == "altarAdult") {
+        return RH_ALTAR_ADULT;
+    }
+    if (type == "ganondorf") {
+        return RH_GANONDORF_HINT;
+    }
+    if (type != "static" || !checkName.starts_with(staticPrefix)) {
+        return RH_NONE;
+    }
+    const std::string name = checkName.substr(staticPrefix.size());
+    for (int hint = 0; hint < RH_MAX; hint++) {
+        if (EnumToString(static_cast<RandomizerHint>(hint)) == name) {
+            return static_cast<RandomizerHint>(hint);
+        }
+    }
+    return RH_NONE;
+}
+
+std::vector<CustomMessage> ReadMessages(const nlohmann::json& hint) {
+    std::vector<CustomMessage> messages;
+    for (const nlohmann::json& text : hint.value("messages", nlohmann::json::array())) {
+        messages.emplace_back(text.value("en", ""), text.value("de", ""), text.value("fr", ""));
+    }
+    return messages;
+}
+
 } // namespace
+
+void FleetHints_Apply(const nlohmann::json& seed) {
+    const nlohmann::json hints = seed.value("hints", nlohmann::json());
+    if (!hints.is_object()) {
+        return;
+    }
+    auto ctx = Rando::Context::GetInstance();
+    CreateStaticHints();
+    std::vector<RandomizerCheck> stones = Rando::StaticData::GetGossipStoneLocations();
+    Random_Init(seed.at("masterSeed").get<uint32_t>());
+    Shuffle(stones);
+    for (const nlohmann::json& hint : hints.value("oot", nlohmann::json::array())) {
+        const std::string type = hint.value("type", "");
+        const std::string checkName = hint.value("checkName", "");
+        const RandomizerHint staticHint = FindStaticHint(type, checkName);
+        if (staticHint != RH_NONE) {
+            ctx->AddHint(staticHint, Rando::Hint(staticHint, ReadMessages(hint)));
+            continue;
+        }
+        if (type == "static" || stones.empty()) {
+            SPDLOG_WARN("[Fleet] No place for hint '{}'", checkName);
+            continue;
+        }
+        const RandomizerHint stoneHint = Rando::StaticData::gossipStoneCheckToHint.at(stones.back());
+        stones.pop_back();
+        ctx->AddHint(stoneHint, Rando::Hint(stoneHint, ReadMessages(hint)));
+    }
+}
 
 nlohmann::json FleetHints_DumpHintData() {
     nlohmann::json stones = nlohmann::json::array();

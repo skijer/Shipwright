@@ -41,6 +41,7 @@ extern std::shared_ptr<SohMenu> mSohMenu;
 #include "soh/OTRGlobals.h"
 #include "soh/cvar_prefixes.h"
 #include "soh/Enhancements/randomizer/3drando/fill.hpp"
+#include "soh/Enhancements/randomizer/3drando/hints.hpp"
 #include "soh/Enhancements/randomizer/3drando/item_pool.hpp"
 #include "soh/Enhancements/randomizer/3drando/starting_inventory.hpp"
 #include "soh/Enhancements/randomizer/SeedContext.h"
@@ -347,6 +348,7 @@ const char* ReplicaKey(RandomizerGet item) {
         { RG_DINS_FIRE, "oot.dins_fire" },
         { RG_FARORES_WIND, "oot.farores_wind" },
         { RG_NAYRUS_LOVE, "oot.nayrus_love" },
+        { RG_ROCS_FEATHER, "oot.rocs_feather" },
         { RG_MEGATON_HAMMER, "oot.hammer" },
         { RG_PROGRESSIVE_SLINGSHOT, "oot.slingshot.progressive" },
         { RG_ZELDAS_LULLABY, "oot.song.lullaby" },
@@ -1131,6 +1133,8 @@ void FleetRando_CreateCombinedSave(const nlohmann::json& seed, int slot) {
     context->SetSeed(sSeed);
     context->SetSeedString(std::to_string(seed.at("seed").get<uint32_t>()));
     context->CreateItemOverrides();
+    CreateWarpSongTexts();
+    FleetHints_Apply(seed);
     context->SetSeedGenerated();
     gSaveContext.ship.quest.id = QUEST_RANDOMIZER;
     const uint8_t playerName[8] = { 0x15, 0x2C, 0x31, 0x2E, 0x3E, 0x3E, 0x3E, 0x3E };

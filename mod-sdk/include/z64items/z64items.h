@@ -12,6 +12,15 @@
 #define Z64ITEMS_MELEE_DEKU_STICK 4
 #define Z64ITEMS_MELEE_HAMMER 5
 
+static inline bool Z64Items_IsKeyIn(const char* key, const char* const* keys, uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        if (strcmp(key, keys[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static inline SOHCustomItemDefinition Z64Items_Define(const char* key, const char* iconPath,
                                                       const char* itemNameTexturePath) {
     SOHCustomItemDefinition definition = { 0 };

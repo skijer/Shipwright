@@ -13,6 +13,7 @@ extern "C" {
 int32_t RandoItems_GetRandoGet(const char* key);
 const char* RandoItems_GetKey(int32_t randoGet);
 bool RandoItems_IsModItem(int32_t randoGet);
+bool RandoItems_IsPooled(const char* key);
 uint32_t RandoItems_GetCount(void);
 int32_t RandoItems_GetAt(uint32_t index);
 
@@ -27,6 +28,7 @@ int32_t RandoItems_RegisterHostItem(const char* key);
 void RandoItems_RebuildRow(const char* key);
 void RandoItems_BuildItemTable();
 void RandoItems_AddToPool();
+void RandoItems_OwnNativeTwin(int32_t nativeItem);
 #endif
 
 #endif

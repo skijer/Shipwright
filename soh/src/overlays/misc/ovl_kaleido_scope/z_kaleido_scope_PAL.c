@@ -1454,6 +1454,46 @@ Gfx* KaleidoScope_DrawPageSections(Gfx* gfx, Vtx* vertices, void** textures) {
     return gfx;
 }
 
+static void KaleidoScope_DrawDungeonMapPage(PlayState* play, GraphicsContext* gfxCtx, bool isCurrentPage) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    KaleidoScope_DrawDungeonMap(play, gfxCtx);
+    Gfx_SetupDL_42Opa(gfxCtx);
+
+    OPEN_DISPS(gfxCtx);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    CLOSE_DISPS(gfxCtx);
+
+    if (isCurrentPage && pauseCtx->cursorSpecialPos == 0) {
+        KaleidoScope_DrawCursor(play, PAUSE_MAP);
+    }
+    if (CHECK_DUNGEON_ITEM(DUNGEON_COMPASS, gSaveContext.mapIndex)) {
+        PauseMapMark_Draw(play);
+    }
+}
+
+static void KaleidoScope_DrawMapPageContents(PlayState* play, GraphicsContext* gfxCtx, bool isCurrentPage) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    if (pauseCtx->randoQuestMode) {
+        OPEN_DISPS(gfxCtx);
+        POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->saveVtx, sGameOverTexs);
+        CLOSE_DISPS(gfxCtx);
+        RandoKaleido_DrawMiscCollectibles(play);
+        return;
+    }
+
+    OPEN_DISPS(gfxCtx);
+    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapTexs[gSaveContext.language]);
+    CLOSE_DISPS(gfxCtx);
+
+    if (sInDungeonScene) {
+        KaleidoScope_DrawDungeonMapPage(play, gfxCtx, isCurrentPage);
+    } else {
+        KaleidoScope_DrawWorldMap(play, gfxCtx);
+    }
+}
+
 void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
     static Color_RGB8 D_8082ACF4[12] = {
         { 0, 0, 0 }, { 0, 0, 0 },     { 0, 0, 0 },    { 0, 0, 0 }, { 255, 255, 0 }, { 0, 0, 0 },
@@ -1667,14 +1707,9 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
             gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-            if (pauseCtx->randoQuestMode) {
-                POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->saveVtx, sGameOverTexs);
-                RandoKaleido_DrawMiscCollectibles(play);
-            } else {
-                POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx,
-                                                              sQuestStatusTexs[gSaveContext.language]);
-                KaleidoScope_DrawQuestStatus(play, gfxCtx);
-            }
+            POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx,
+                                                          sQuestStatusTexs[gSaveContext.language]);
+            KaleidoScope_DrawQuestStatus(play, gfxCtx);
         }
 
         if (pauseCtx->pageIndex != PAUSE_MAP) {
@@ -1689,21 +1724,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
             gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-            POLY_OPA_DISP =
-                KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapTexs[gSaveContext.language]);
-
-            if (sInDungeonScene) {
-                KaleidoScope_DrawDungeonMap(play, gfxCtx);
-                Gfx_SetupDL_42Opa(gfxCtx);
-
-                gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-
-                if (CHECK_DUNGEON_ITEM(DUNGEON_COMPASS, gSaveContext.mapIndex)) {
-                    PauseMapMark_Draw(play);
-                }
-            } else {
-                KaleidoScope_DrawWorldMap(play, gfxCtx);
-            }
+            KaleidoScope_DrawMapPageContents(play, gfxCtx, false);
         }
 
         gDPPipeSync(POLY_OPA_DISP++);
@@ -1731,25 +1752,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
                 gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-                POLY_OPA_DISP =
-                    KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapTexs[gSaveContext.language]);
-
-                if (sInDungeonScene) {
-                    KaleidoScope_DrawDungeonMap(play, gfxCtx);
-                    Gfx_SetupDL_42Opa(gfxCtx);
-
-                    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-
-                    if (pauseCtx->cursorSpecialPos == 0) {
-                        KaleidoScope_DrawCursor(play, PAUSE_MAP);
-                    }
-
-                    if (CHECK_DUNGEON_ITEM(DUNGEON_COMPASS, gSaveContext.mapIndex)) {
-                        PauseMapMark_Draw(play);
-                    }
-                } else {
-                    KaleidoScope_DrawWorldMap(play, gfxCtx);
-                }
+                KaleidoScope_DrawMapPageContents(play, gfxCtx, true);
                 break;
 
             case PAUSE_QUEST:
@@ -1762,14 +1765,9 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
                 gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-                if (pauseCtx->randoQuestMode) {
-                    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->saveVtx, sGameOverTexs);
-                    RandoKaleido_DrawMiscCollectibles(play);
-                } else {
-                    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx,
-                                                                  sQuestStatusTexs[gSaveContext.language]);
-                    KaleidoScope_DrawQuestStatus(play, gfxCtx);
-                }
+                POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx,
+                                                              sQuestStatusTexs[gSaveContext.language]);
+                KaleidoScope_DrawQuestStatus(play, gfxCtx);
 
                 if (pauseCtx->cursorSpecialPos == 0) {
                     KaleidoScope_DrawCursor(play, PAUSE_QUEST);
@@ -3877,6 +3875,26 @@ void KaleidoScope_UpdateDungeonMap(PlayState* play) {
     }
 }
 
+// Play_Update skips Message_Update while paused, so a textbox opened from the pause menu is advanced here.
+static void KaleidoScope_UpdateModTextbox(PlayState* play) {
+    static bool sIsTextboxOpen;
+    static u16 sPauseHudVisibilityMode;
+
+    if (!sIsTextboxOpen) {
+        sIsTextboxOpen = true;
+        sPauseHudVisibilityMode = gSaveContext.hudVisibilityMode;
+    }
+    Message_Update(play);
+    if (play->msgCtx.msgMode != MSGMODE_NONE) {
+        return;
+    }
+    sIsTextboxOpen = false;
+    gSaveContext.hudVisibilityMode = HUD_VISIBILITY_NO_CHANGE;
+    Interface_ChangeHudVisibilityMode(sPauseHudVisibilityMode);
+    Interface_SetDoAction(play, DO_ACTION_DECIDE);
+    play->pauseCtx.unk_1E4 = 0;
+}
+
 void KaleidoScope_Update(PlayState* play) {
     static s16 D_8082B258 = 0;
     static s16 D_8082B25C = 10;
@@ -4333,7 +4351,7 @@ void KaleidoScope_Update(PlayState* play) {
                         pauseCtx->unk_1EC = 0;
                         pauseCtx->state = 7;
                     } else if (IS_RANDO && CHECK_BTN_ALL(input->press.button, BTN_CUP) &&
-                               pauseCtx->pageIndex == PAUSE_QUEST) {
+                               pauseCtx->pageIndex == PAUSE_MAP) {
                         Audio_PlaySfxGeneral(NA_SE_SY_DECIDE, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
                                              &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                         pauseCtx->randoQuestMode ^= 1;
@@ -4443,6 +4461,10 @@ void KaleidoScope_Update(PlayState* play) {
                     break;
 
                 case 9:
+                    break;
+
+                case 10:
+                    KaleidoScope_UpdateModTextbox(play);
                     break;
 
                 default:
