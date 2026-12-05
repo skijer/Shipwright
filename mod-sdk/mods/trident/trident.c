@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -1933,7 +1934,7 @@ static void GripLance(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbD
         return;
     }
 
-    if (limbIndex == PLAYER_LIMB_L_HAND && IsWielding(player)) {
+    if (limbIndex == PLAYER_LIMB_L_HAND && IsWielding(player) && !Z64EquipLook_IsShown(sApi, TRIDENT_KEY)) {
         *dList = ResourceMgr_LoadGfxByName(gLinkAdultLeftHandNearDL);
     }
 }
@@ -1987,6 +1988,9 @@ static void DrawLance(PlayState* play, Player* player, int32_t limbIndex) {
     }
     if (local) {
         TraceLanceSwing(play, player);
+    }
+    if (local && Z64EquipLook_IsShown(sApi, TRIDENT_KEY)) {
+        return;
     }
     uint32_t savedRemoteEnv = CaptureRemoteLimbEnv(play);
     OPEN_DISPS(play->state.gfxCtx);

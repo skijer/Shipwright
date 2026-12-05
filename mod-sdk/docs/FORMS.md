@@ -62,6 +62,9 @@ required; an empty field means "use Link's".
 | `transformMask` / `transformMaskClimax` | Display list of the mask on Link's face, and the squashed version swapped in at the climax. |
 | `transformVoiceSfx` | The form's cry at the climax. |
 | `transformGlowOffset` / `transformGlowScale` | Where the blue face glow sits in head-limb space; all zero = Link's face, scale 0 = 1. |
+| `wornMask` | The vanilla `PlayerMask` NPCs see while the form is worn (`Player_GetMask`): the guard, the Deku theater, Anju. |
+| `ocarinaInstrument` | The `OCARINA_INSTRUMENT_*` the player's own notes play with; `0` keeps the ocarina. |
+| `songVoice` | A Majora's Mask ocarina instrument that sings the song jingle (Saria's to Storms) through mm_assets; `0` keeps it. |
 
 ## Actions
 
@@ -142,7 +145,7 @@ static bool AllowsItem(uint16_t item, const char* customKey) {
 - `resolveEquipment` is called per `EQUIP_TYPE_*`: return the same value to keep it, `EQUIP_VALUE_*_NONE` to
   remove it, anything else to impose it.
 - `allowsButtonItem` receives each C and D-pad item; a custom item arrives as `ITEM_CUSTOM` with its key.
-- The form's own mask is never removed, whatever the callback says.
+- Every form's mask is always allowed, so no form has to list the others.
 - Both are enforced every frame: the pause menu, a chest or the save editor can equip something again.
 
 ## The body
@@ -207,8 +210,12 @@ The registry applies a form through generic hooks any mod can use, filtered by i
 
 ## The ocarina of a form
 
-A form gives the ocarina its own voice from `OnOcarinaNote` (it runs on the audio thread: no CVars or game state
-there) with `AudioOcarina_SetInstrument`. Two rules of vanilla's ocarina action shape the pose:
+The host picks the instrument: `ocarinaInstrument` for the player's own notes (free play, songs, frogs, scarecrow,
+memory game) and never for a teacher's demonstration, so a form must not call `AudioOcarina_SetInstrument` itself.
+After a song, `songVoice` sings the jingle in place of the fanfare. A voice the game's sequence lacks (the Goron's
+drums) plays from `OnOcarinaNote`, which only hears the player (it runs on the audio thread: no CVars or game state
+there); `OnOcarinaPlaybackNote` also hears teachers and the muted replay, so it only drives the pose. Two rules of
+vanilla's ocarina action shape the pose:
 
 - It opens the ocarina only when the intro clip **ends**, and waits for the outro clip on close. A form with a
   "take out the instrument" clip puts it there, played once, and vanilla's own wait handles it.

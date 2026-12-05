@@ -90,6 +90,12 @@ does to Link: `HOTROOM` burns unless he wears `requiredTunic` (pass `EQUIP_VALUE
 helps"), `NONE` waives what the scene was doing. `StartCountdown(owner, seconds)` runs vanilla's countdown clock,
 one owner at a time.
 
+### Lens of Truth
+
+`RequestLens(owner, showsCircle)` keeps the Lens of Truth on, without spending magic, until `ReleaseLens(owner)`.
+Every actor that checks the lens sees it. With `showsCircle` false (and no other owner or the Lens item asking for
+it) there is no circle: the reveal covers the whole screen, and a room that hides its actors hides them everywhere.
+
 ### Audio
 
 ```c

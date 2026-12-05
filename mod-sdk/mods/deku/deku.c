@@ -25,6 +25,8 @@
 #define ROCS_CAPE_KEY "nei.rocs_cape"
 #define DEKU_LEAF_BUTTON_COUNT 8
 #define DEKU_FLOWER_MAGIC_COST 10
+#define DEKU_SCENE_FLOWER_KEY "nei.deku_flower"
+#define GOLD_FLOWER_LAUNCH_BOOST 1.74f
 
 #define BG_ON_GROUND 1
 #define MM_ANIM_VALUES_PER_FRAME 67
@@ -229,6 +231,7 @@ static f32 sFlowerDepth;
 static f32 sFlowerSinkSpeed;
 static s8 sFlowerStage;
 static u16 sFlowerButton;
+static bool sFlowerIsScene;
 static bool sFlightCanGlide;
 static bool sFlightFromAir;
 static s8 sFlightMagicTimer;
@@ -606,6 +609,8 @@ static void StartSpin(Player* player, PlayState* play) {
     PlayMmSfx(MM_DEKU_SPIN, NA_SE_IT_SWORD_SWING, &player->actor.projectedPos);
 }
 
+static bool TryBurrowIntoSceneFlower(Player* player, PlayState* play);
+
 static int32_t StartSpinAction(PlayState* play, Player* player) {
     if (!CHECK_BTN_ALL(play->state.input[0].press.button, BTN_A)) {
         return SOH_FORM_ACTION_VANILLA;
@@ -616,6 +621,9 @@ static int32_t StartSpinAction(PlayState* play, Player* player) {
     }
     if (sAction == DEKU_ACTION_WATER_HOP || !CanAct(player) || !IsGrounded(player) || sSpinAnim == NULL) {
         return SOH_FORM_ACTION_BLOCKED;
+    }
+    if (sAction == DEKU_ACTION_NONE && TryBurrowIntoSceneFlower(player, play)) {
+        return SOH_FORM_ACTION_STARTED;
     }
     StartSpin(player, play);
     return SOH_FORM_ACTION_STARTED;
@@ -1034,11 +1042,14 @@ static void DekuFlightAction(Player* player, PlayState* play) {
     }
 }
 
+// MM's gold flower throws Deku Link 1.74x as high and always opens into the long glide.
 static void LaunchFromFlower(Player* player, PlayState* play) {
-    bool charged = sFlowerCharge >= FLOWER_GLIDE_CHARGE;
+    bool charged = sFlowerIsScene || sFlowerCharge >= FLOWER_GLIDE_CHARGE;
+    f32 launchBoost = sFlowerIsScene ? GOLD_FLOWER_LAUNCH_BOOST : 1.0f;
+
     player->actor.scale.x = player->actor.scale.y = player->actor.scale.z = 0.01f;
     player->actor.shape.yOffset = 0.0f;
-    player->actor.velocity.y = charged ? 27.0f : 14.5f;
+    player->actor.velocity.y = (sFlowerCharge >= FLOWER_GLIDE_CHARGE ? 27.0f : 14.5f) * launchBoost;
     player->actor.gravity = -5.5f;
     player->actor.minVelocityY = -20.0f;
     player->linearVelocity = 2.0f;
@@ -1108,11 +1119,12 @@ static void DekuFlowerAction(Player* player, PlayState* play) {
     }
 }
 
-static void StartFlower(Player* player, PlayState* play, u16 buttonMask) {
+static void StartFlower(Player* player, PlayState* play, u16 buttonMask, bool isSceneFlower) {
     if (!CanAct(player) || !IsGrounded(player) || sFlightLaunchAnim == NULL) {
         return;
     }
     sAction = DEKU_ACTION_FLOWER;
+    sFlowerIsScene = isSceneFlower;
     sFlowerTimer = 0;
     sFlowerCharge = 0;
     sFlowerDepth = 0.0f;
@@ -1158,12 +1170,36 @@ static u16 FindDekuLeafButtons(void) {
     return 0;
 }
 
+// The Rod of Seasons grows MM's gold flower into the world; standing on it, A burrows in as in MM, no leaf
+// or magic needed.
+static bool IsOnSceneFlower(Player* player, PlayState* play) {
+    if (!IsGrounded(player) || player->actor.floorBgId == BGCHECK_SCENE || !SOH_MOD_API_HAS(sApi, GetActorId)) {
+        return false;
+    }
+    DynaPolyActor* floorActor = DynaPoly_GetActor(&play->colCtx, player->actor.floorBgId);
+
+    return floorActor != NULL && floorActor->actor.id == sApi->GetActorId(DEKU_SCENE_FLOWER_KEY);
+}
+
+static bool TryBurrowIntoSceneFlower(Player* player, PlayState* play) {
+    if (!CHECK_BTN_ALL(play->state.input[0].press.button, BTN_A) || !IsOnSceneFlower(player, play)) {
+        return false;
+    }
+    StartFlower(player, play, BTN_A, true);
+    return sAction == DEKU_ACTION_FLOWER;
+}
+
 static void TryStartFlower(Player* player, PlayState* play) {
+    if ((sAction != DEKU_ACTION_NONE && sAction != DEKU_ACTION_WATER_HOP) || !CanAct(player) ||
+        sFlightLaunchAnim == NULL) {
+        return;
+    }
+    if (TryBurrowIntoSceneFlower(player, play)) {
+        return;
+    }
     u16 buttons = FindDekuLeafButtons();
 
-    if (buttons == 0 || !(play->state.input[0].press.button & buttons) ||
-        (sAction != DEKU_ACTION_NONE && sAction != DEKU_ACTION_WATER_HOP) || !CanAct(player) ||
-        sFlightLaunchAnim == NULL) {
+    if (buttons == 0 || !(play->state.input[0].press.button & buttons)) {
         return;
     }
     bool grounded = IsGrounded(player);
@@ -1174,7 +1210,7 @@ static void TryStartFlower(Player* player, PlayState* play) {
     }
     if (grounded) {
         gSaveContext.magic -= magicCost;
-        StartFlower(player, play, buttons);
+        StartFlower(player, play, buttons, false);
     } else {
         StartAirFlowerGlide(player, play, buttons);
     }
@@ -1612,7 +1648,7 @@ static void DrawDekuEffects(Actor* actor, PlayState* play) {
     if (sAction == DEKU_ACTION_BUBBLE_CHARGE) {
         DrawChargingBubble(player, play);
     }
-    if (sAction == DEKU_ACTION_FLOWER) {
+    if (sAction == DEKU_ACTION_FLOWER && !sFlowerIsScene) {
         Vec3f flower = sFlowerPos;
         DrawWorldDL(play, &flower, 0.01f, 0.0f, sFlowerDL, false);
     }
@@ -1652,6 +1688,7 @@ static void ResetState(Player* player) {
     sFlowerSinkSpeed = 0.0f;
     sFlowerStage = 0;
     sFlowerButton = 0;
+    sFlowerIsScene = false;
     sFlightCanGlide = false;
     sFlightFromAir = false;
     sFlightMagicTimer = 0;
@@ -1782,8 +1819,13 @@ static void NoteStruck(uint8_t note, float modulator, int8_t bend) {
     sLastNote = note;
 }
 
+// The game mutes the replay under the song's jingle and a teacher plays in their own voice: only the pose follows.
 static void PlaybackNoteStruck(uint8_t note, float modulator) {
-    NoteStruck(note, modulator, 0);
+    (void)modulator;
+    if (note != OCARINA_NOTE_NONE && note != sLastNote) {
+        sWasNoteStruck = true;
+    }
+    sLastNote = note;
 }
 
 static void SilencePipes(void) {
@@ -2070,7 +2112,8 @@ static bool AllowsDekuItem(uint16_t item, const char* customKey) {
         return strcmp(customKey, DEKU_LEAF_KEY) == 0 || strcmp(customKey, ROCS_FEATHER_KEY) == 0 ||
                strcmp(customKey, ROCS_CAPE_KEY) == 0;
     }
-    return item == ITEM_OCARINA_FAIRY || item == ITEM_OCARINA_TIME || item == ITEM_NUT;
+    return item == ITEM_OCARINA_FAIRY || item == ITEM_OCARINA_TIME || item == ITEM_NUT || item == ITEM_STICK ||
+           (item >= ITEM_BOTTLE && item <= ITEM_POE);
 }
 
 static void ResolveDekuStrength(bool* should, va_list args) {
@@ -2115,6 +2158,7 @@ static void RegisterForm(void) {
     deku.transformOffAnim = sMaskOffAnim;
     deku.transformMask = sMaskDL;
     deku.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    deku.songVoice = MM_OCARINA_INSTRUMENT_DEKU_PIPES;
     // MM D_801C0E40[PLAYER_FORM_DEKU].
     deku.transformGlowOffset = (Vec3f){ -570.0f, -812.0f, 0.0f };
     deku.actions = sActions;
@@ -2153,6 +2197,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterMask();
     RegisterForm();
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, ResolveDekuBody);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, ResolveDekuBody);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawOpenFlower);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawPipes);
     SOH_REGISTER_HOOK(sApi, OnOcarinaNote, NoteStruck);

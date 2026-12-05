@@ -123,7 +123,8 @@ function(unbound_add_mod name)
             --output "${package}"
         VERBATIM
     )
-    if(UNBOUND_GAME_DIR)
+    # Probe mods drive the controller, so they never land in the real game folder.
+    if(UNBOUND_GAME_DIR AND NOT name MATCHES "(_tester|_tests)$")
         add_custom_command(TARGET ${name} POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${UNBOUND_GAME_DIR}/mods"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${package}" "${UNBOUND_GAME_DIR}/mods/${name}.o2r"

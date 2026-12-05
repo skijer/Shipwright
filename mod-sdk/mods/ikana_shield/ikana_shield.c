@@ -2,6 +2,7 @@
 #include <math.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -324,12 +325,15 @@ static bool RemainsOwnShield(void) {
         SOH_MOD_API_HAS(sApi, FindService) ? (bool (*)(void))sApi->FindService("nei.mm_remains.shield_override") : NULL;
     return owns != NULL && owns();
 }
+static bool IsOwnShieldReplaced(void) {
+    return RemainsOwnShield() || Z64EquipLook_IsShown(sApi, IKANA_SHIELD_KEY);
+}
 static u32 sShieldEnv;
 static void RestoreShieldState(PlayState* play, Player* player, int32_t limb) {
     RemoteVisualState visual;
     bool local = player == GET_PLAYER(gPlayState);
     bool visible = local ? IsWorn() : ReadRemoteVisual(player, &visual);
-    if (visible && (!local || !RemainsOwnShield()) && (limb == PLAYER_LIMB_R_HAND || limb == PLAYER_LIMB_SHEATH)) {
+    if (visible && (!local || !IsOwnShieldReplaced()) && (limb == PLAYER_LIMB_R_HAND || limb == PLAYER_LIMB_SHEATH)) {
         RestorePlayerEnv(play, sShieldEnv);
     }
 }
@@ -337,7 +341,7 @@ static void HideVanillaShield(Player* player, int32_t limbIndex, Gfx** dList, Gf
     RemoteVisualState visual;
     bool local = player == GET_PLAYER(gPlayState);
     bool visible = local ? IsWorn() : ReadRemoteVisual(player, &visual);
-    if (!visible || !HasMmModel() || (local && RemainsOwnShield())) {
+    if (!visible || !HasMmModel() || (local && IsOwnShieldReplaced())) {
         return;
     }
     sShieldEnv = SavedPlayerEnv(gPlayState);
@@ -356,7 +360,7 @@ static void DrawShieldOnBack(PlayState* play, Player* player, int32_t limbIndex)
     RemoteVisualState visual;
     bool local = player == GET_PLAYER(gPlayState);
     bool visible = local ? IsWorn() : ReadRemoteVisual(player, &visual);
-    if (!visible || !HasMmModel() || (local && RemainsOwnShield()) || limbIndex != PLAYER_LIMB_SHEATH ||
+    if (!visible || !HasMmModel() || (local && IsOwnShieldReplaced()) || limbIndex != PLAYER_LIMB_SHEATH ||
         !IsShieldOnBack(player) || IsShieldInHand(player) || player->rightHandType == PLAYER_MODELTYPE_RH_FF) {
         return;
     }
@@ -535,5 +539,8 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, HideVanillaShield);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawShieldOnBack);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, RestoreShieldState);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, HideVanillaShield);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, DrawShieldOnBack);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, RestoreShieldState);
     SOH_REGISTER_HOOK(sApi, OnSceneInit, RenewDeathSave);
 }

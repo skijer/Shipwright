@@ -30,8 +30,8 @@
 #define SLOPE_STEEP 1
 #define STICK_MOVING 10.0f
 #define STICK_FULL 60.0f
-#define OCARINA_INSTRUMENT_OFF 0
 #define OCARINA_INSTRUMENT_MALON 2
+#define MM_OCARINA_INSTRUMENT_FEMALE_VOICE 2
 #define OCARINA_NOTE_NONE 0xFF
 // LinkAnimation advances R_UPDATE_RATE * 0.5 clip frames per update, and the rate is always 3.
 #define CLIP_FRAMES_PER_UPDATE 1.5f
@@ -1755,22 +1755,17 @@ static void PoseSinging(PlayState* play, Player* player) {
     sWasNoteStruck = false;
 }
 
-static void UpdateOcarinaVoice(PlayState* play, Player* player) {
+static void UpdateOcarinaPose(PlayState* play, Player* player) {
     bool isSessionOpen = play->msgCtx.msgMode != MSGMODE_NONE;
 
     if (IsHoldingOcarina(player)) {
         sIsOcarinaOut = true;
     } else if (!isSessionOpen) {
-        if (sIsOcarinaOut) {
-            AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        }
         sIsOcarinaOut = false;
     }
     if (!sIsOcarinaOut || SkipOcarinaIntro(play, player) || !isSessionOpen) {
         return;
     }
-    // Re-applied every frame: the message system sets the instrument again around opening, and the last write wins.
-    AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_MALON);
     PoseSinging(play, player);
 }
 
@@ -2134,12 +2129,10 @@ static void EnterGerudo(PlayState* play, Player* player) {
 
 static void ExitGerudo(PlayState* play, Player* player) {
     ResetMoves(play, player);
+    sApi->ReleaseHazard(GERUDO_FORM_KEY);
     RestoreFuryLights(play);
     sRageMeter = 0;
-    if (sIsOcarinaOut) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        sIsOcarinaOut = false;
-    }
+    sIsOcarinaOut = false;
     if (sIsDesertPromptShown) {
         CloseDesertPrompt(play, player);
     }
@@ -2172,15 +2165,25 @@ static void DropInterruptedMove(PlayState* play, Player* player) {
     StopRightTrail();
 }
 
+// Out of the water the only environmental hazard left is heat, which the desert's people shrug off.
+static void ResistHeat(Player* player) {
+    if (player->stateFlags1 & PLAYER_STATE1_IN_WATER) {
+        sApi->ReleaseHazard(GERUDO_FORM_KEY);
+    } else {
+        sApi->RequestHazard(GERUDO_FORM_KEY, 0, PLAYER_ENV_HAZARD_NONE, EQUIP_VALUE_TUNIC_KOKIRI);
+    }
+}
+
 static void UpdateGerudo(PlayState* play, Player* player) {
     DropInterruptedMove(play, player);
+    ResistHeat(player);
     FadeImpactDim(play);
     CountComboGap(player);
     TrackA(play, player);
     TryFury(play, player);
     TryAerial(play, player);
     SubmitCylinder(play, player);
-    UpdateOcarinaVoice(play, player);
+    UpdateOcarinaPose(play, player);
     ClearSandstorm(play);
     TickDesertOffer(play, player);
 }
@@ -2307,6 +2310,9 @@ static void RegisterForm(void) {
     gerudo.transformAnim = LoadMaskOnAnim();
     gerudo.transformMask = sMaskDL;
     gerudo.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    gerudo.wornMask = PLAYER_MASK_GERUDO;
+    gerudo.ocarinaInstrument = OCARINA_INSTRUMENT_MALON;
+    gerudo.songVoice = MM_OCARINA_INSTRUMENT_FEMALE_VOICE;
     gerudo.actions = sActions;
     gerudo.actionCount = ARRAY_COUNT(sActions);
     gerudo.resolveEquipment = ResolveGerudoEquipment;

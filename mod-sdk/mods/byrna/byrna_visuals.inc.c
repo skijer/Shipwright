@@ -53,6 +53,9 @@ static void DrawCane(PlayState* play, Player* player, int32_t limbIndex) {
     if (local) {
         TraceCaneTrail(play);
     }
+    if (local && Z64EquipLook_IsShown(sApi, BYRNA_KEY)) {
+        return;
+    }
     uint32_t savedRemoteEnv = CaptureRemoteLimbEnv(play);
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Opa(play->state.gfxCtx);

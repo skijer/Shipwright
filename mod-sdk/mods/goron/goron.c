@@ -1518,8 +1518,13 @@ static void NoteStruck(uint8_t note, float modulator, int8_t bend) {
     sLastNote = note;
 }
 
+// The game mutes the replay under the song's jingle and a teacher plays in their own voice: only the pose follows.
 static void PlaybackNoteStruck(uint8_t note, float modulator) {
-    NoteStruck(note, modulator, 0);
+    (void)modulator;
+    if (note != OCARINA_NOTE_NONE && note != sLastNote) {
+        sWasNoteStruck = true;
+    }
+    sLastNote = note;
 }
 
 static void SilenceDrum(void) {
@@ -1974,10 +1979,20 @@ static void RegisterMask(void) {
     Z64Items_Register(sApi, &mask);
 }
 
+// MM's Goron never hangs from or climbs a ledge.
+static int32_t RefuseLedge(PlayState* play, Player* player) {
+    return SOH_FORM_ACTION_BLOCKED;
+}
+
+static void RefuseLedgeGrab(bool* should, va_list args) {
+    if (IsGoron()) {
+        *should = false;
+    }
+}
+
 static const SOHFormActionOverride sActions[] = {
-    { SOH_PLAYER_ACTION_MELEE, StartPunch },
-    { SOH_PLAYER_ACTION_ROLL, StartCurl },
-    { SOH_PLAYER_ACTION_ZTARGET_A, HandleZTargetA },
+    { SOH_PLAYER_ACTION_LEDGE, RefuseLedge }, { SOH_PLAYER_ACTION_MELEE, StartPunch },
+    { SOH_PLAYER_ACTION_ROLL, StartCurl },    { SOH_PLAYER_ACTION_ZTARGET_A, HandleZTargetA },
     { SOH_PLAYER_ACTION_SHIELD, StartGuard },
 };
 
@@ -2000,26 +2015,14 @@ static uint16_t ResolveGoronEquipment(int32_t equipType, uint16_t value) {
     }
 }
 
-static bool IsFormMask(const char* customKey) {
-    static const char* const sFormMasks[] = {
-        "nei.deku_form_mask", "nei.zora_form_mask",   "nei.keaton_form_mask",  "nei.mask_kafei",
-        "nei.garo_form_mask", "nei.gerudo_form_mask", "nei.fierce_deity_mask", "nei.rito_form_mask",
-    };
-
-    for (u32 i = 0; i < ARRAY_COUNT(sFormMasks); i++) {
-        if (strcmp(customKey, sFormMasks[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool AllowsGoronItem(uint16_t item, const char* customKey) {
+    static const char* const sAllowed[] = { "nei.mogma_mitts", "nei.ball_and_chain", "nei.shovel" };
+
     if (customKey != NULL) {
-        return IsFormMask(customKey);
+        return Z64Items_IsKeyIn(customKey, sAllowed, ARRAY_COUNT(sAllowed));
     }
     return item == ITEM_OCARINA_FAIRY || item == ITEM_OCARINA_TIME || item == ITEM_BOMB || item == ITEM_BOMBCHU ||
-           item == ITEM_LENS || item == ITEM_NAYRUS_LOVE || (item >= ITEM_BOTTLE && item <= ITEM_POE);
+           item == ITEM_LENS || item == ITEM_HAMMER || (item >= ITEM_BOTTLE && item <= ITEM_POE);
 }
 
 static void RegisterForm(void) {
@@ -2041,6 +2044,8 @@ static void RegisterForm(void) {
     goron.transformOffAnim = sAnims[ANIM_MASK_OFF];
     goron.transformMask = sMaskDL;
     goron.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    goron.songVoice = MM_OCARINA_INSTRUMENT_GORON_DRUMS;
+    goron.wornMask = PLAYER_MASK_GORON;
     // MM D_801C0E40[PLAYER_FORM_GORON].
     goron.transformGlowOffset = (Vec3f){ -578.3f, -1100.9f, 0.0f };
     sAnimOverrides[0].anim = sAnims[ANIM_WAIT];
@@ -2082,6 +2087,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterForm();
     RegisterOption("Invert Roll Left/Right", ROLL_INVERT_X_CVAR, "Steers the rolling Goron the opposite way you push.");
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, ResolveGoronBody);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, ResolveGoronBody);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawGoronLimbExtras);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveFaceTextures, ResolveGoronFace);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveHeight, ResolveGoronHeight);
@@ -2093,4 +2099,5 @@ SOH_MOD_EXPORT void ModInit(void) {
     sApi->RegisterVB(VB_USE_STRENGTH_UPGRADE, ResolveGoronStrength);
     sApi->RegisterVB(VB_PREVENT_STRENGTH, ResolveGoronGrab);
     sApi->RegisterVB(VB_EXECUTE_PLAYER_ACTION_FUNC, DriveSink);
+    sApi->RegisterVB(VB_PLAYER_GRAB_LEDGE, RefuseLedgeGrab);
 }

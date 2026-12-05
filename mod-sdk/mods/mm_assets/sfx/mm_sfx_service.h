@@ -20,6 +20,9 @@ typedef void (*MmSfxStopFunc)(uint16_t sfxId);
 #define MM_OCARINA_NOTE_SERVICE "mm.ocarina.note"
 typedef bool (*MmOcarinaNoteFunc)(uint8_t instrumentId, uint8_t pitch, f32* bendFreq);
 
+// The ocarina note service with its own volume, which is read while the note plays.
+bool MmSfxService_PlayOcarinaNote(uint8_t instrumentId, uint8_t pitch, f32* bendFreq, f32* volume);
+
 void MmSfxService_Init(const SOHModApi* api);
 
 #endif

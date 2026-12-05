@@ -17,7 +17,7 @@ namespace pak {
 using Api = SOHModApi;
 using UserFile = SOHUserFile;
 } // namespace pak
-#include "appearance.h"
+#include "equipment_looks.h"
 
 enum Appearance { APPEARANCE_NONE = -1, APPEARANCE_CHILD, APPEARANCE_ADULT, APPEARANCE_DEITY, APPEARANCE_COUNT };
 
@@ -27,6 +27,7 @@ static pak::Mixer sMixer;
 static pak::Composer sComposer;
 static pak::EmotePlayer sEmotePlayer;
 static pak::ModelPicker sModelPicker;
+static pak::EquipmentLooks sLooks;
 static bool sOtherPlayer = false;
 static bool sEmoteRequested = false;
 static pak::ChoiceList sVoiceChoices("Default voice");
@@ -95,6 +96,14 @@ static Appearance ActiveSlot() {
     return LINK_IS_ADULT ? APPEARANCE_ADULT : APPEARANCE_CHILD;
 }
 
+static bool IsHumanSlot(Appearance slot) {
+    return slot == APPEARANCE_CHILD || slot == APPEARANCE_ADULT;
+}
+
+static const char* WornEquipment(uint8_t equipSlot) {
+    return sApi->GetWornEquipment(equipSlot);
+}
+
 static pak::Model* Selected(Appearance slot) {
     if (slot == APPEARANCE_NONE || !CVarGetInteger("gMods.PakLoader.Enabled", 1)) {
         return nullptr;
@@ -108,6 +117,39 @@ static pak::Model* Selected(Appearance slot) {
         CVarSetString(sCVars[slot], "");
     }
     return model;
+}
+
+// The worn custom tunic's look dresses the whole human body over the appearance chosen for the slot.
+static pak::Model* Shown(Appearance slot) {
+    pak::Model* tunic = IsHumanSlot(slot) ? sLooks.BodyFor(WornEquipment(SOH_EQUIP_SLOT_TUNIC)) : nullptr;
+    return tunic != nullptr ? tunic : Selected(slot);
+}
+
+static const char* WornCustom(pak::PieceKind kind) {
+    switch (kind) {
+        case pak::PieceKind::Sword:
+            return WornEquipment(SOH_EQUIP_SLOT_SWORD);
+        case pak::PieceKind::Shield:
+            return WornEquipment(SOH_EQUIP_SLOT_SHIELD);
+        default:
+            return nullptr;
+    }
+}
+
+// A worn custom sword or shield claims its slot: it shows the piece chosen for it, or no piece over its own model.
+static pak::Piece* EquippedPiece(const pak::HeldItem& item) {
+    const char* custom = WornCustom(item.kind);
+    return custom != nullptr ? sLooks.PieceFor(custom) : pak::FindEquipped(sEquipSlots, item);
+}
+
+static bool HasCustomPiece() {
+    return sLooks.PieceFor(WornCustom(pak::PieceKind::Sword)) != nullptr ||
+           sLooks.PieceFor(WornCustom(pak::PieceKind::Shield)) != nullptr;
+}
+
+// Published as nei.pak_loader.equip_look.v1: the custom item's mod skips its own model while this holds.
+static bool IsLookShown(const char* equipKey) {
+    return IsHumanSlot(ActiveSlot()) && sLooks.HasLook(equipKey);
 }
 
 static Gfx* LoadVanilla(const std::string& path) {
@@ -152,7 +194,7 @@ static Gfx* SheathEquipment(pak::Model& model, Player* player) {
     bool sheathed = IsSheathed(player);
     bool back = IsShieldOnBack(player);
     bool hasSword = sword >= 1 && sword <= 3;
-    bool hasShield = shield >= 1 && shield <= 3;
+    bool hasShield = shield >= 1 && shield <= 3 && WornEquipment(SOH_EQUIP_SLOT_SHIELD) == nullptr;
     if (back && hasShield && sheathed && hasSword) {
         Gfx* combined = pak::FindAlias(model, 0x55C0 + (sword - 1) * 24 + (shield - 1) * 8);
         return combined != nullptr ? combined : pak::FindAlias(model, 0x5400 + (sword - 1) * 24 + (shield - 1) * 8);
@@ -228,7 +270,7 @@ static Gfx* ComposeHand(pak::Model* model, int limb, const std::string& original
         pak::IsLeftHandItem(item.kind) != (limb == PLAYER_LIMB_L_HAND)) {
         return nullptr;
     }
-    pak::Piece* piece = pak::FindEquipped(sEquipSlots, item);
+    pak::Piece* piece = EquippedPiece(item);
     Gfx* hand = piece != nullptr ? HandBase(model, item.kind, limb, original) : nullptr;
     if (hand == nullptr) {
         return nullptr;
@@ -258,10 +300,10 @@ static Gfx* ComposeSheath(pak::Model* model, Player* player, const std::string& 
     int sword = CUR_EQUIP_VALUE(EQUIP_TYPE_SWORD);
     int shield = player->currentShield;
     bool hasSword = sword >= 1 && sword <= 3;
-    bool hasShield = IsShieldOnBack(player) && shield >= 1 && shield <= 3;
-    pak::Piece* swordPiece = hasSword ? pak::FindEquipped(sEquipSlots, { pak::PieceKind::Sword, sword - 1 }) : nullptr;
-    pak::Piece* shieldPiece =
-        hasShield ? pak::FindEquipped(sEquipSlots, { pak::PieceKind::Shield, shield - 1 }) : nullptr;
+    bool shieldOnBack = IsShieldOnBack(player) && shield >= 1 && shield <= 3;
+    pak::Piece* swordPiece = hasSword ? EquippedPiece({ pak::PieceKind::Sword, sword - 1 }) : nullptr;
+    pak::Piece* shieldPiece = shieldOnBack ? EquippedPiece({ pak::PieceKind::Shield, shield - 1 }) : nullptr;
+    bool hasShield = shieldOnBack && (shieldPiece != nullptr || WornCustom(pak::PieceKind::Shield) == nullptr);
     if (swordPiece == nullptr && shieldPiece == nullptr) {
         return nullptr;
     }
@@ -345,14 +387,34 @@ static void PlaceLimb(const pak::Model& model, Appearance slot, int32_t limb, Ve
     *pos = { float(joint.x), float(joint.y), float(joint.z) };
 }
 
+static bool IsBootLimb(int32_t limb) {
+    return limb == PLAYER_LIMB_L_SHIN || limb == PLAYER_LIMB_L_FOOT || limb == PLAYER_LIMB_R_SHIN ||
+           limb == PLAYER_LIMB_R_FOOT;
+}
+
+static Gfx* NativeList(const pak::Model& model, const std::string& original) {
+    if (!model.native || original.empty()) {
+        return nullptr;
+    }
+    std::string path = model.NativeResourceFor(original);
+    return !path.empty() && sApi->HasResource(path.c_str()) ? ResourceMgr_LoadGfxByName(path.c_str()) : nullptr;
+}
+
+static Gfx* BodyLimb(const pak::Model& model, int32_t limb, const std::string& original) {
+    Gfx* native = NativeList(model, original);
+    return native != nullptr ? native : model.limbs[limb - 1].dLists[0];
+}
+
 static bool ResolveBody(Player* player, int32_t limb, Gfx** dList, Gfx*, Vec3f* pos) {
     if (!IsLocal(player) || dList == nullptr || limb <= 0 || limb > int32_t(pak::kLimbCount)) {
         return false;
     }
     Appearance slot = ActiveSlot();
-    pak::Model* model = Selected(slot);
-    bool equipment = slot != APPEARANCE_NONE && slot != APPEARANCE_DEITY && pak::HasEquipped(sEquipSlots);
-    if (model == nullptr && !equipment) {
+    bool human = IsHumanSlot(slot);
+    pak::Model* model = Shown(slot);
+    pak::Model* boots = human && IsBootLimb(limb) ? sLooks.BodyFor(WornEquipment(SOH_EQUIP_SLOT_BOOTS)) : nullptr;
+    bool equipment = human && (pak::HasEquipped(sEquipSlots) || HasCustomPiece());
+    if (model == nullptr && boots == nullptr && !equipment) {
         return false;
     }
     if (model != nullptr) {
@@ -365,6 +427,10 @@ static bool ResolveBody(Player* player, int32_t limb, Gfx** dList, Gfx*, Vec3f* 
     if (ResourceMgr_OTRSigCheck(reinterpret_cast<char*>(*dList))) {
         original = reinterpret_cast<const char*>(*dList);
     }
+    if (boots != nullptr) {
+        *dList = BodyLimb(*boots, limb, original);
+        return true;
+    }
     if (equipment) {
         if (Gfx* composed = ComposeEquipment(model, player, limb, original)) {
             *dList = composed;
@@ -374,12 +440,9 @@ static bool ResolveBody(Player* player, int32_t limb, Gfx** dList, Gfx*, Vec3f* 
     if (model == nullptr) {
         return false;
     }
-    if (model->native && !original.empty()) {
-        std::string path = model->NativeResourceFor(original);
-        if (!path.empty() && sApi->HasResource(path.c_str())) {
-            *dList = ResourceMgr_LoadGfxByName(path.c_str());
-            return true;
-        }
+    if (Gfx* native = NativeList(*model, original)) {
+        *dList = native;
+        return true;
     }
     bool equipmentLimb = limb == PLAYER_LIMB_L_HAND || limb == PLAYER_LIMB_R_HAND || limb == PLAYER_LIMB_SHEATH;
     if (equipmentLimb) {
@@ -414,7 +477,7 @@ static void ResolveFaceTexture(const pak::Model& model, const char** texture, bo
 }
 
 static bool ResolveFace(const char** eyes, const char** mouth) {
-    pak::Model* model = Selected(ActiveSlot());
+    pak::Model* model = Shown(ActiveSlot());
     if (model == nullptr || eyes == nullptr || mouth == nullptr) {
         return false;
     }
@@ -516,7 +579,7 @@ static void DrawEnd(Actor* actor, PlayState*) {
 }
 
 static void Tint(bool* should, va_list) {
-    if (Selected(ActiveSlot()) != nullptr) {
+    if (Shown(ActiveSlot()) != nullptr) {
         *should = false;
     }
 }
@@ -603,8 +666,9 @@ static void ResetAll() {
         slot.choices.Sync(slot.indexCVar.c_str(), slot.keyCVar.c_str());
         slot.selected = nullptr;
     }
+    sLooks.Reset();
     CVarSave();
-    sLibrary.status = "Default models, voices, equipment and root adjustments restored.";
+    sLibrary.status = "Default models, voices, equipment, equipment looks and root adjustments restored.";
 }
 
 static void AppearanceHeading() {
@@ -770,6 +834,18 @@ static void RegisterEquipmentColumn() {
     RegisterCustom("Emote Shortcut", EmoteNote, 1);
 }
 
+static void LookRows() {
+    sLooks.DrawRows();
+}
+
+static void RegisterLookPage() {
+    sApi->RegisterMenuSidebar("Mods", "Equipment", "gMods.Menu.Page", 1);
+    SOHModMenuWidget widget = Widget(SOH_MOD_MENU_CUSTOM, "Custom Equipment Looks");
+    widget.sidebar = "Equipment";
+    widget.onChange = LookRows;
+    RegisterWidget(widget);
+}
+
 static void RegisterLibraryColumn() {
     RegisterCustom("Pack Library", LibraryHeading, 1);
     RegisterWidget(Widget(SOH_MOD_MENU_SEPARATOR, "Pack Library Separator", 1));
@@ -789,6 +865,7 @@ static void BuildChoices() {
     }
     sVoiceChoices.Finish();
     sEmoteChoices.Finish();
+    sLooks.Build(sLibrary);
 }
 
 static void RegisterMenu() {
@@ -800,6 +877,7 @@ static void RegisterMenu() {
     RegisterAppearanceColumn();
     RegisterEquipmentColumn();
     RegisterLibraryColumn();
+    RegisterLookPage();
 }
 
 static void Tick() {
@@ -829,13 +907,15 @@ extern "C" SOH_MOD_EXPORT const SOHModRequirements* ModGetRequirements() {
 extern "C" SOH_MOD_EXPORT void ModInit() {
     if (!SOH_MOD_API_HAS(sApi, ListArchiveFiles) || !SOH_MOD_API_HAS(sApi, PublishService) ||
         !SOH_MOD_API_HAS(sApi, GetActiveForm) || !SOH_MOD_API_HAS(sApi, HasResource) ||
-        !SOH_MOD_API_HAS(sApi, RegisterMenuSidebar)) {
+        !SOH_MOD_API_HAS(sApi, RegisterMenuSidebar) || !SOH_MOD_API_HAS(sApi, GetWornEquipment)) {
         return;
     }
     sApi->PublishService("nei.pak_loader.fd_body.v1", reinterpret_cast<void*>(FdBody));
     sApi->PublishService("nei.pak_loader.fd_face.v1", reinterpret_cast<void*>(FdFace));
     sApi->PublishService("nei.pak_loader.fd_active.v1", reinterpret_cast<void*>(FdActive));
+    sApi->PublishService("nei.pak_loader.equip_look.v1", reinterpret_cast<void*>(IsLookShown));
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, Body);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, Body);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveFaceTextures, Face);
     SOH_REGISTER_HOOK(sApi, OnActorDraw, Draw);
     SOH_REGISTER_HOOK(sApi, OnActorDrawEnd, DrawEnd);

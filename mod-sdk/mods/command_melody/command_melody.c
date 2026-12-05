@@ -380,7 +380,7 @@ static void DrawSongGetItem(PlayState* play, GetItemEntry* entry) {
 
 static void RegisterSong(void) {
     static const SOHCustomItemRandomizer randomizer = {
-        sizeof(SOHCustomItemRandomizer), 0, SOH_CUSTOM_ITEM_TYPE_ITEM, 0, 1, COMMAND_SONG, COMMAND_SONG, "",
+        sizeof(SOHCustomItemRandomizer), SOH_CUSTOM_ITEM_RANDO_SONG, SOH_CUSTOM_ITEM_TYPE_ITEM, 0, 1, COMMAND_SONG, COMMAND_SONG, "",
     };
     const char* icon = sApi->HasResource(sMmNoteIcon) ? sMmNoteIcon : sSongIcon;
     SOHCustomItemDefinition song = Z64Items_Define(COMMAND_SONG, icon, sSongName);

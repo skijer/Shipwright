@@ -603,6 +603,11 @@ static bool IsStandingOnIce(PlayState* play, Player* player) {
     return player->actor.world.pos.y >= surface - SEASONS_ICE_FOOTING;
 }
 
+// Falling into a grotto hole puts Link under the ground, where water boxes still answer but no floor is left.
+static bool CanStandOnWater(CollisionPoly* floorPoly, const Vec3f* rayStart, f32 surface) {
+    return floorPoly != NULL && surface <= rayStart->y;
+}
+
 static void FreezeWaterUnderfoot(CollisionContext* colCtx, Vec3f* pos, Actor* actor, CollisionPoly** poly,
                                  int32_t* bgId, float* floorY) {
     PlayState* play = gPlayState;
@@ -616,7 +621,8 @@ static void FreezeWaterUnderfoot(CollisionContext* colCtx, Vec3f* pos, Actor* ac
     if ((player->stateFlags1 & PLAYER_STATE1_IN_WATER) || player->actor.velocity.y > 0.0f) {
         return;
     }
-    if (!WaterBox_GetSurface1(play, colCtx, pos->x, pos->z, &surface, &waterBox) || surface <= *floorY) {
+    if (!WaterBox_GetSurface1(play, colCtx, pos->x, pos->z, &surface, &waterBox) || surface <= *floorY ||
+        !CanStandOnWater(*poly, pos, surface)) {
         return;
     }
     *floorY = surface;
@@ -714,6 +720,8 @@ static void CloseRodHand(Player* player, int32_t limbIndex, Gfx** dList, Gfx* li
 #define DEKU_FLOWER_WOBBLE_STEPS 18
 #define DEKU_FLOWER_RUSTLE_FRAMES 10
 #define DEKU_FLOWER_BOUNCE_FRAMES 30
+#define DEKU_FLOWER_LAUNCH_SPEED 15.0f
+#define DEKU_FLOWER_LAUNCH_BOUNCE 0.003f
 
 typedef struct DekuFlower DekuFlower;
 typedef void (*DekuFlowerActionFunc)(DekuFlower*, PlayState*);
@@ -833,10 +841,28 @@ static void WobbleFlower(DekuFlower* self, PlayState* play) {
     self->wobbleTimer--;
 }
 
+// Deku Link shot out of the flower is the only thing that leaves it this fast; MM answers with its spring.
+static bool HasLaunchedPlayer(DekuFlower* self, PlayState* play, u8 onTop) {
+    return self->playerOnTop && !onTop && GET_PLAYER(play)->actor.velocity.y > DEKU_FLOWER_LAUNCH_SPEED;
+}
+
+static bool TryBounceFromLaunch(DekuFlower* self, PlayState* play, u8 onTop) {
+    if (!HasLaunchedPlayer(self, play, onTop)) {
+        return false;
+    }
+    self->playerOnTop = false;
+    RestFlower(self);
+    StartFlowerBounce(self, DEKU_FLOWER_LAUNCH_BOUNCE);
+    return true;
+}
+
 static void FlowerIdle(DekuFlower* self, PlayState* play) {
     Player* player = GET_PLAYER(play);
     u8 onTop = DynaPolyActor_IsPlayerOnTop(&self->dyna);
 
+    if (TryBounceFromLaunch(self, play, onTop)) {
+        return;
+    }
     if (onTop != self->playerOnTop) {
         StartFlowerRustle(self);
     } else if (onTop && player->actor.speedXZ > 0.1f) {
@@ -851,7 +877,12 @@ static void FlowerIdle(DekuFlower* self, PlayState* play) {
 }
 
 static void FlowerRustle(DekuFlower* self, PlayState* play) {
-    self->playerOnTop = DynaPolyActor_IsPlayerOnTop(&self->dyna);
+    u8 onTop = DynaPolyActor_IsPlayerOnTop(&self->dyna);
+
+    if (TryBounceFromLaunch(self, play, onTop)) {
+        return;
+    }
+    self->playerOnTop = onTop;
     if (SkelAnime_Update(&self->skelAnime)) {
         self->dyna.actor.draw = DrawFlowerIdle;
         self->actionFunc = FlowerIdle;

@@ -16,12 +16,23 @@ static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sR
 
 static const SOHModApi* sApi;
 
+typedef enum {
+    LANGUAGE_NONE,
+    LANGUAGE_DEKU,
+    LANGUAGE_KOKIRI,
+    LANGUAGE_GERUDO,
+    LANGUAGE_GORON,
+    LANGUAGE_ZORA,
+    LANGUAGE_HYLIAN,
+} Language;
+
 static bool IsFormActive(const char* key) {
     const char* form = sApi->GetActiveForm();
     return form != NULL && strcmp(form, key) == 0;
 }
 
-static const char* GetNativeForm(Actor* actor) {
+// Mirrors the host's Shuffle Speak table: whoever it gates and is not listed here speaks Hylian.
+static Language GetLanguage(Actor* actor) {
     switch (actor->id) {
         case ACTOR_EN_DNS:
         case ACTOR_EN_DNT_JIJI:
@@ -30,30 +41,64 @@ static const char* GetNativeForm(Actor* actor) {
         case ACTOR_EN_KAKASI2:
         case ACTOR_EN_KAKASI3:
         case ACTOR_OBJ_DEKUJR:
-            return "nei.deku";
+            return LANGUAGE_DEKU;
+        case ACTOR_EN_KO:
+        case ACTOR_EN_SA:
+        case ACTOR_EN_MD:
+        case ACTOR_EN_SKJ:
+            return LANGUAGE_KOKIRI;
         case ACTOR_EN_GE1:
         case ACTOR_EN_GE3:
         case ACTOR_EN_NB:
-            return "nei.gerudo";
+            return LANGUAGE_GERUDO;
         case ACTOR_EN_GO:
         case ACTOR_EN_GO2:
         case ACTOR_EN_GM:
         case ACTOR_EN_DU:
-            return "nei.goron";
+            return LANGUAGE_GORON;
         case ACTOR_EN_DIVING_GAME:
         case ACTOR_EN_KZ:
         case ACTOR_EN_RU1:
         case ACTOR_EN_RU2:
         case ACTOR_EN_ZO:
-            return "nei.zora";
+            return LANGUAGE_ZORA;
         case ACTOR_EN_OSSAN:
-            if (actor->params == OSSAN_TYPE_GORON) {
-                return "nei.goron";
+            switch (actor->params) {
+                case OSSAN_TYPE_KOKIRI:
+                    return LANGUAGE_KOKIRI;
+                case OSSAN_TYPE_GORON:
+                    return LANGUAGE_GORON;
+                case OSSAN_TYPE_ZORA:
+                    return LANGUAGE_ZORA;
+                default:
+                    return LANGUAGE_HYLIAN;
             }
-            return actor->params == OSSAN_TYPE_ZORA ? "nei.zora" : NULL;
         default:
-            return NULL;
+            return LANGUAGE_HYLIAN;
     }
+}
+
+static bool FormSpeaks(Language language) {
+    switch (language) {
+        case LANGUAGE_DEKU:
+        case LANGUAGE_KOKIRI:
+            return IsFormActive("nei.deku");
+        case LANGUAGE_GERUDO:
+            return IsFormActive("nei.gerudo");
+        case LANGUAGE_GORON:
+            return IsFormActive("nei.goron");
+        case LANGUAGE_ZORA:
+            return IsFormActive("nei.zora");
+        case LANGUAGE_HYLIAN:
+            return IsFormActive("nei.fierce_deity");
+        default:
+            return false;
+    }
+}
+
+// The shadowy dealers deal with a Garo whatever their tongue.
+static bool IsShadowyDealer(Actor* actor) {
+    return actor->id == ACTOR_EN_GB || actor->id == ACTOR_EN_SSH || actor->id == ACTOR_EN_JS;
 }
 
 static void SpeakNatively(bool* should, va_list args) {
@@ -64,8 +109,7 @@ static void SpeakNatively(bool* should, va_list args) {
     if (talkActor == NULL) {
         return;
     }
-    const char* nativeForm = GetNativeForm(talkActor);
-    if (nativeForm != NULL && IsFormActive(nativeForm)) {
+    if (FormSpeaks(GetLanguage(talkActor)) || (IsShadowyDealer(talkActor) && IsFormActive("nei.garo"))) {
         *should = true;
     }
 }

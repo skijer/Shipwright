@@ -415,7 +415,12 @@ SOH_MOD_EXPORT void ModInit(void) {
     equip.ageRequirement = SOH_CUSTOM_ITEM_AGE_ANY;
     equip.getItemEntry.drawFunc = DrawGet;
     static const SOHCustomItemRandomizer randomizer = {
-        sizeof(SOHCustomItemRandomizer), 0, SOH_CUSTOM_ITEM_TYPE_EQUIP, 0, 1, COJIRO_KEY, COJIRO_KEY, "",
+        .structSize = sizeof(SOHCustomItemRandomizer),
+        .type = SOH_CUSTOM_ITEM_TYPE_EQUIP,
+        .poolCount = 1,
+        .logicKey = COJIRO_KEY,
+        .hintKey = COJIRO_KEY,
+        .nativeTwin = RG_COJIRO,
     };
     equip.randomizer = &randomizer;
     if (!CustomEquipRegistry_Register(&equip))

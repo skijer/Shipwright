@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -976,19 +977,19 @@ static void TickSword(void) {
 }
 
 static void HoldFourSword(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDList, Vec3f* pos) {
+    RemoteVisualState visual;
+    bool visible = player == GET_PLAYER(gPlayState)
+                       ? IsWorn() && player->heldItemAction == PLAYER_IA_SWORD_KOKIRI &&
+                             Player_GetMeleeWeaponHeld(player) != 0 && !Z64EquipLook_IsShown(sApi, FOUR_SWORD_KEY)
+                       : ReadRemoteVisual(player, &visual);
+    if (!visible || limbIndex != PLAYER_LIMB_L_HAND) {
+        return;
+    }
     Gfx* heldSword = Graph_Alloc(gPlayState->state.gfxCtx, 8 * sizeof(Gfx));
     if (heldSword == NULL) {
         return;
     }
     Gfx* dl = heldSword;
-
-    RemoteVisualState visual;
-    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() && player->heldItemAction == PLAYER_IA_SWORD_KOKIRI &&
-                                                          Player_GetMeleeWeaponHeld(player) != 0
-                                                    : ReadRemoteVisual(player, &visual);
-    if (!visible || limbIndex != PLAYER_LIMB_L_HAND) {
-        return;
-    }
     gSPDisplayList(dl++, (Gfx*)sBladeDL);
     gSPDisplayList(dl++, (Gfx*)sHiltDL);
     gSPDisplayList(dl++, ResourceMgr_LoadGfxByName(sOpenLeftHandDL[gSaveContext.linkAge]));

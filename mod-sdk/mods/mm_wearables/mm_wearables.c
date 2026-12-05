@@ -1354,6 +1354,17 @@ static void DrawCircusItem(PlayState* play, GetItemEntry* entry) {
 
 #include "romani_chateau.inc.c"
 
+static int32_t GetNativeTwin(int32_t index) {
+    switch (index) {
+        case MASK_BUNNY:
+            return RG_BUNNY_HOOD;
+        case MASK_TRUTH:
+            return RG_MASK_OF_TRUTH;
+        default:
+            return RG_NONE;
+    }
+}
+
 static void RegisterMask(int32_t index, SOHCustomItemInitFunc wear) {
     const WearableMask* mask = &sMasks[index];
     char option[128];
@@ -1375,7 +1386,12 @@ static void RegisterMask(int32_t index, SOHCustomItemInitFunc wear) {
     Z64Items_SetPauseText(&definition, mask->pauseText);
     Z64Items_SetAction(&definition, wear, NULL);
     const SOHCustomItemRandomizer randomizer = {
-        sizeof(SOHCustomItemRandomizer), 0, SOH_CUSTOM_ITEM_TYPE_ITEM, 0, 1, mask->key, mask->key, "",
+        .structSize = sizeof(SOHCustomItemRandomizer),
+        .type = SOH_CUSTOM_ITEM_TYPE_ITEM,
+        .poolCount = 1,
+        .logicKey = mask->key,
+        .hintKey = mask->key,
+        .nativeTwin = GetNativeTwin(index),
     };
     Z64Items_SetLogic(&definition, &randomizer);
     Z64Items_Register(sApi, &definition);
@@ -1600,6 +1616,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     sApi->RegisterVB(VB_USE_STRENGTH_UPGRADE, GiantStrength);
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, UpdateWornMask);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawWornMask);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, DrawWornMask);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveMotionScale, ScaleBunnyHoodSpeed);
     SOH_REGISTER_HOOK(sApi, OnActorResolvePlayerRelation, HidePlayerFromActor);
     SOH_REGISTER_HOOK(sApi, OnActorPlaySfx, SilenceHiddenActor);

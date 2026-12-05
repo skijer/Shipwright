@@ -2,6 +2,7 @@
 #include <math.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -108,9 +109,13 @@ static void ParryOnBlock(PlayState* play, Player* player, Actor* attacker) {
     }
 }
 
+static bool IsPackLookWorn(void) {
+    return Z64EquipLook_IsShown(sApi, DIVINE_SHIELD_KEY);
+}
+
 static void HideVanillaShield(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDList, Vec3f* pos) {
     RemoteVisualState visual;
-    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() : ReadRemoteVisual(player, &visual);
+    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() && !IsPackLookWorn() : ReadRemoteVisual(player, &visual);
     s32 age = gSaveContext.linkAge;
 
     if (!visible) {
@@ -145,13 +150,17 @@ static void DrawOnLimb(PlayState* play, Player* player, int32_t limbIndex) {
     if (!visible) {
         return;
     }
+    bool local = player == GET_PLAYER(play);
+    bool packLook = local && IsPackLookWorn();
     if (limbIndex == PLAYER_LIMB_R_HAND && IsShieldInHand(player)) {
-        if (player == GET_PLAYER(play)) {
+        if (local) {
             player->shieldQuad.base.colType = COLTYPE_WOOD;
         }
-        DrawShield(play);
+        if (!packLook) {
+            DrawShield(play);
+        }
     } else if (limbIndex == PLAYER_LIMB_SHEATH && IsShieldOnBack(player) && !IsShieldInHand(player) &&
-               player->rightHandType != PLAYER_MODELTYPE_RH_FF) {
+               player->rightHandType != PLAYER_MODELTYPE_RH_FF && !packLook) {
         DrawShield(play);
     }
 }
@@ -286,4 +295,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnPlayerShieldBlocked, ParryOnBlock);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, HideVanillaShield);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawOnLimb);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, HideVanillaShield);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, DrawOnLimb);
 }

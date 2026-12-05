@@ -651,6 +651,7 @@ typedef struct {
     f32 heightOff;
     f32 sideOff;
     u8 prevDpad;
+    u16 heldButtons;
     s8 wiggleDir;
     u8 wiggleFlips;
     s16 wiggleTimer;
@@ -2750,6 +2751,20 @@ static void Pacci_UhDrawArrow(PlayState* play, Gfx** gfxP, Vec3f* center, Vec3f*
     Pacci_UhSolidEnd(gfxP);
 }
 
+// The red pair runs along `primary`, the blue pair along `secondary`: what the D-pad moves in the current mode.
+static void Pacci_UhDrawAxisArrows(PlayState* play, Gfx** gfxP, PacciFuseBox* box, Vec3f* primary, Vec3f* secondary) {
+    f32 maxHalf = fmaxf(fmaxf(box->half.x, box->half.y), box->half.z);
+    f32 start = maxHalf * 0.35f;
+    f32 length = maxHalf + 72.0f;
+    Vec3f primaryBack = { -primary->x, -primary->y, -primary->z };
+    Vec3f secondaryBack = { -secondary->x, -secondary->y, -secondary->z };
+
+    Pacci_UhDrawArrow(play, gfxP, &box->center, primary, start, length, 255, 70, 50);
+    Pacci_UhDrawArrow(play, gfxP, &box->center, &primaryBack, start, length, 255, 70, 50);
+    Pacci_UhDrawArrow(play, gfxP, &box->center, secondary, start, length, 45, 135, 255);
+    Pacci_UhDrawArrow(play, gfxP, &box->center, &secondaryBack, start, length, 45, 135, 255);
+}
+
 static void Pacci_UhDrawRotationRing(PlayState* play, Gfx** gfxP, Vec3f* center, f32 radius, s16 yaw, u8 vertical, u8 r,
                                      u8 g, u8 b) {
     Vec3f previous;
@@ -2788,7 +2803,6 @@ void Pacci_UltrahandDrawVfx(PlayState* play, Player* player) {
     Vec3f forward;
     Vec3f side;
     Vec3f up = { 0.0f, 1.0f, 0.0f };
-    Vec3f down = { 0.0f, -1.0f, 0.0f };
     u16 buttons;
     u8 skip = 0;
 
@@ -2828,7 +2842,8 @@ void Pacci_UltrahandDrawVfx(PlayState* play, Player* player) {
                                  PACCI_UH_FLOW_CORE_G, PACCI_UH_FLOW_CORE_B, 255);
         }
 
-        buttons = sUhMode.active ? play->state.input[0].cur.button : 0;
+        // Player input is filtered of the mode's blocked buttons before draw: read what the mode update saw.
+        buttons = sUhMode.active ? sUhMode.heldButtons : 0;
         forward.x = Math_SinS(player->actor.focus.rot.y);
         forward.y = 0.0f;
         forward.z = Math_CosS(player->actor.focus.rot.y);
@@ -2844,27 +2859,9 @@ void Pacci_UltrahandDrawVfx(PlayState* play, Player* player) {
             Pacci_UhDrawRotationRing(play, &POLY_XLU_DISP, &box.center, pitchRadius, player->actor.focus.rot.y, 1, 255,
                                      75, 55);
         } else if (buttons & BTN_R) {
-            f32 maxHalf = fmaxf(fmaxf(box.half.x, box.half.y), box.half.z);
-            f32 start = maxHalf * 0.35f;
-            f32 length = maxHalf + 72.0f;
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &up, start, length, 255, 70, 50);
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &down, start, length, 255, 70, 50);
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &side, start, length, 45, 135, 255);
-            side.x = -side.x;
-            side.z = -side.z;
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &side, start, length, 45, 135, 255);
-        } else if (sUhMode.active && (buttons & (BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT))) {
-            f32 maxHalf = fmaxf(fmaxf(box.half.x, box.half.y), box.half.z);
-            f32 start = maxHalf * 0.35f;
-            f32 length = maxHalf + 72.0f;
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &forward, start, length, 255, 70, 50);
-            forward.x = -forward.x;
-            forward.z = -forward.z;
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &forward, start, length, 255, 70, 50);
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &side, start, length, 45, 135, 255);
-            side.x = -side.x;
-            side.z = -side.z;
-            Pacci_UhDrawArrow(play, &POLY_XLU_DISP, &box.center, &side, start, length, 45, 135, 255);
+            Pacci_UhDrawAxisArrows(play, &POLY_XLU_DISP, &box, &up, &side);
+        } else if (sUhMode.active) {
+            Pacci_UhDrawAxisArrows(play, &POLY_XLU_DISP, &box, &forward, &side);
         }
     }
 
@@ -3571,6 +3568,7 @@ u8 Pacci_UltrahandModeUpdate(PlayState* play, Player* player) {
 
     input = &play->state.input[0];
     cur = input->cur.button;
+    sUhMode.heldButtons = cur;
 
     Pacci_UhTintClear();
 
@@ -3801,7 +3799,7 @@ static const SOHModRandoOption sPiecesOption = {
 
 static const SOHCustomItemRandomizer sUltrahandLogic = {
     .structSize = sizeof(SOHCustomItemRandomizer),
-    .flags = SOH_CUSTOM_ITEM_RANDO_PROGRESSIVE,
+    .flags = SOH_CUSTOM_ITEM_RANDO_PROGRESSIVE | SOH_CUSTOM_ITEM_RANDO_NO_EXTRA_COPY,
     .type = SOH_CUSTOM_ITEM_TYPE_ITEM,
     .poolCount = 1,
     .poolCountOption = UH_PIECES_OPTION,
@@ -3885,6 +3883,9 @@ static void TakeOutUltrahand(PlayState* play, Player* player) {
     sIsInHand = true;
     sIsReachPoseHeld = false;
     sIsWaitingForRelease = true;
+    Pacci_UltrahandModeEnter(play, player);
+    // Saturated so the press that drew the hand must be released before a hold can summon a blueprint.
+    sUhMode.summonHold = PACCI_UH_SUMMON_HOLD;
 }
 
 static void PressUltrahand(Player* player, PlayState* play) {

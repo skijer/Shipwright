@@ -66,22 +66,7 @@ f32 sOcarinaVolume = 87.0f / 127.0f;
 uint8_t sOcarinaInstrument = 0;
 
 bool PlayMmOcarinaNote(uint8_t instrumentId, uint8_t pitch, f32* bendFreq) {
-    std::lock_guard<std::mutex> lock(sEngineMutex);
-    if (!IsQueueReady()) {
-        return false;
-    }
-    if (pitch == OcarinaPitchNone) {
-        AudioMmSfx_StopById(OcarinaSfxId);
-        return true;
-    }
-    if (instrumentId != sOcarinaInstrument) {
-        MmSfxSynth_WriteChannelIO(OcarinaChannel, IoOcarinaInstrumentSet, static_cast<int8_t>(instrumentId));
-        sOcarinaInstrument = instrumentId;
-    }
-    MmSfxSynth_WriteChannelIO(OcarinaChannel, IoOcarinaInstrument, static_cast<int8_t>(instrumentId - 1));
-    MmSfxSynth_WriteChannelIO(OcarinaChannel, IoOcarinaPitch, static_cast<int8_t>(pitch));
-    AudioMmSfx_PlaySfx(OcarinaSfxId, &sNoPosition, SfxToken, bendFreq, &sOcarinaVolume, nullptr);
-    return true;
+    return MmSfxService_PlayOcarinaNote(instrumentId, pitch, bendFreq, &sOcarinaVolume);
 }
 
 bool PlayMmSfx(uint16_t sfxId, Vec3f* pos) {
@@ -147,6 +132,25 @@ void StopSceneSfx() {
 }
 
 } // namespace
+
+bool MmSfxService_PlayOcarinaNote(uint8_t instrumentId, uint8_t pitch, f32* bendFreq, f32* volume) {
+    std::lock_guard<std::mutex> lock(sEngineMutex);
+    if (!IsQueueReady()) {
+        return false;
+    }
+    if (pitch == OcarinaPitchNone) {
+        AudioMmSfx_StopById(OcarinaSfxId);
+        return true;
+    }
+    if (instrumentId != sOcarinaInstrument) {
+        MmSfxSynth_WriteChannelIO(OcarinaChannel, IoOcarinaInstrumentSet, static_cast<int8_t>(instrumentId));
+        sOcarinaInstrument = instrumentId;
+    }
+    MmSfxSynth_WriteChannelIO(OcarinaChannel, IoOcarinaInstrument, static_cast<int8_t>(instrumentId - 1));
+    MmSfxSynth_WriteChannelIO(OcarinaChannel, IoOcarinaPitch, static_cast<int8_t>(pitch));
+    AudioMmSfx_PlaySfx(OcarinaSfxId, &sNoPosition, SfxToken, bendFreq, volume, nullptr);
+    return true;
+}
 
 void MmSfxService_Init(const SOHModApi* api) {
     sApi = api;

@@ -169,7 +169,6 @@ static u8 sCaughtFlame;
 static u8 sFlameTexScroll;
 static s16 sHealTimer;
 static Vec3f sLastPlayerPos;
-static bool sIsLensBorrowed;
 
 void Player_SetupAction(PlayState* play, Player* player, PlayerActionFunc actionFunc, s32 flags);
 void Player_ZeroSpeedXZ(Player* player);
@@ -612,18 +611,14 @@ static void HoldLight(PlayState* play, Player* player, u8 fire) {
 }
 
 static void HoldLens(PlayState* play, u8 fire) {
-    bool wantsLens = fire == LANTERN_POE && play->csCtx.state == CS_STATE_IDLE;
-
-    if (wantsLens) {
-        play->actorCtx.lensActive = true;
-        sIsLensBorrowed = true;
+    (void)play;
+    if (!SOH_MOD_API_HAS(sApi, RequestLens)) {
         return;
     }
-    if (sIsLensBorrowed) {
-        sIsLensBorrowed = false;
-        if (gSaveContext.magicState != MAGIC_STATE_CONSUME_LENS) {
-            play->actorCtx.lensActive = false;
-        }
+    if (fire == LANTERN_POE) {
+        sApi->RequestLens(LANTERN_KEY, true);
+    } else {
+        sApi->ReleaseLens(LANTERN_KEY);
     }
 }
 
@@ -761,7 +756,6 @@ static void UpdateLantern(void) {
 
 static void ForgetSceneState(int16_t sceneNum) {
     sLightNode = NULL;
-    sIsLensBorrowed = false;
     sIsTextboxPending = false;
     sHealTimer = 0;
     for (u8 index = 0; index < LANTERN_MAX_FLAMES; index++) {

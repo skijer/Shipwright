@@ -1242,18 +1242,11 @@ static uint16_t ResolveFdEquipment(int32_t equipType, uint16_t value) {
 
 static bool IsAllowedCustomItem(const char* customKey) {
     static const char* const sAllowed[] = {
-        "nei.deku_form_mask", "nei.goron_form_mask",  "nei.zora_form_mask",   "nei.keaton_form_mask",
-        "nei.mask_kafei",     "nei.garo_form_mask",   "nei.gerudo_form_mask", "nei.rocs_feather",
-        "nei.rocs_cape",      "nei.progressive_rocs", "nei.rod_fire",         "nei.rod_ice",
-        "nei.rod_light",      "nei.ball_and_chain",   "nei.rito_form_mask",
+        "nei.rocs_feather", "nei.rocs_cape", "nei.progressive_rocs", "nei.rod_fire",
+        "nei.rod_ice",      "nei.rod_light", "nei.ball_and_chain",
     };
 
-    for (u32 i = 0; i < ARRAY_COUNT(sAllowed); i++) {
-        if (strcmp(customKey, sAllowed[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return Z64Items_IsKeyIn(customKey, sAllowed, ARRAY_COUNT(sAllowed));
 }
 
 static bool AllowsFdItem(uint16_t item, const char* customKey) {
@@ -1394,6 +1387,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterForm();
     PublishBossSuperAttack();
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, ResolveFdBody);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, ResolveFdBody);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawBlade);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveFaceTextures, ResolveFdFace);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveAgeProperties, ResolveFdAgeProperties);

@@ -2003,8 +2003,13 @@ static void NoteStruck(uint8_t note, float modulator, int8_t bend) {
     sLastNote = note;
 }
 
+// The game mutes the replay under the song's jingle and a teacher plays in their own voice: only the pose follows.
 static void PlaybackNoteStruck(uint8_t note, float modulator) {
-    NoteStruck(note, modulator, 0);
+    (void)modulator;
+    if (note != OCARINA_NOTE_NONE && note != sLastNote) {
+        sWasNoteStruck = true;
+    }
+    sLastNote = note;
 }
 
 static void SilenceGuitar(void) {
@@ -2494,30 +2499,19 @@ static uint16_t ResolveZoraEquipment(int32_t equipType, uint16_t value) {
     }
 }
 
-static bool IsFormMask(const char* customKey) {
-    static const char* const sFormMasks[] = {
-        "nei.deku_form_mask", "nei.goron_form_mask",  "nei.keaton_form_mask",  "nei.mask_kafei",
-        "nei.garo_form_mask", "nei.gerudo_form_mask", "nei.fierce_deity_mask", "nei.rito_form_mask",
-    };
-
-    for (u32 i = 0; i < ARRAY_COUNT(sFormMasks); i++) {
-        if (strcmp(customKey, sFormMasks[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool AllowsZoraItem(uint16_t item, const char* customKey) {
+    static const char* const sAllowed[] = { "nei.whip", "nei.beetle", "nei.switch_hook", "nei.somaria",
+                                            "nei.dominion_rod" };
+
     if (customKey != NULL) {
-        return IsFormMask(customKey);
+        return Z64Items_IsKeyIn(customKey, sAllowed, ARRAY_COUNT(sAllowed));
     }
     bool isBottle = item >= ITEM_BOTTLE && item <= ITEM_POE;
     bool isTrade =
         (item >= ITEM_WEIRD_EGG && item <= ITEM_SOLD_OUT) || (item >= ITEM_POCKET_EGG && item <= ITEM_CLAIM_CHECK);
 
     return item == ITEM_OCARINA_FAIRY || item == ITEM_OCARINA_TIME || item == ITEM_BOW || item == ITEM_ARROW_FIRE ||
-           item == ITEM_ARROW_ICE || item == ITEM_HOOKSHOT || item == ITEM_LONGSHOT || item == ITEM_NAYRUS_LOVE ||
+           item == ITEM_ARROW_ICE || item == ITEM_HOOKSHOT || item == ITEM_LONGSHOT || item == ITEM_ARROW_LIGHT ||
            isBottle || isTrade;
 }
 
@@ -2540,6 +2534,8 @@ static void RegisterForm(void) {
     zora.transformOffAnim = sAnims[ANIM_MASK_OFF];
     zora.transformMask = sMaskDL;
     zora.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    zora.songVoice = MM_OCARINA_INSTRUMENT_ZORA_GUITAR;
+    zora.wornMask = PLAYER_MASK_ZORA;
     zora.transformGlowOffset = (Vec3f){ -189.5f, -594.87f, 0.0f };
     zora.transformGlowScale = 0.7f;
     sAnimOverrides[0].anim = sAnims[ANIM_WAIT];
@@ -2584,6 +2580,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterOption("Invert Swim Left/Right", SWIM_INVERT_X_CVAR, "Turns the fast-swimming Zora the opposite way.");
     RegisterOption("Invert Swim Up/Down", SWIM_INVERT_Y_CVAR, "Pushing up swims up instead of diving.");
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, ResolveZoraBody);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, ResolveZoraBody);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawZoraLimbExtras);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveFaceTextures, ResolveZoraFace);
     SOH_REGISTER_HOOK(sApi, OnPlayerFilterInput, FilterZoraInput);

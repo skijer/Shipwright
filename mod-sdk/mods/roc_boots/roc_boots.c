@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -86,6 +87,11 @@ static void HalveGravity(void) {
     player->actor.world.pos.y -= gravity * 0.5f * (R_UPDATE_RATE * 0.5f);
 }
 
+// Falling into a grotto hole puts Link under the ground, where water boxes still answer but no floor is left.
+static bool CanStandOnWater(CollisionPoly* floorPoly, const Vec3f* rayStart, f32 surface) {
+    return floorPoly != NULL && surface <= rayStart->y;
+}
+
 static void WalkOnWater(CollisionContext* colCtx, Vec3f* pos, Actor* actor, CollisionPoly** poly, int32_t* bgId,
                         float* floorY) {
     PlayState* play = gPlayState;
@@ -98,7 +104,8 @@ static void WalkOnWater(CollisionContext* colCtx, Vec3f* pos, Actor* actor, Coll
     if ((((Player*)actor)->stateFlags1 & PLAYER_STATE1_IN_WATER) || actor->velocity.y > 0.0f) {
         return;
     }
-    if (!WaterBox_GetSurface1(play, colCtx, pos->x, pos->z, &surface, &waterBox) || surface <= *floorY) {
+    if (!WaterBox_GetSurface1(play, colCtx, pos->x, pos->z, &surface, &waterBox) || surface <= *floorY ||
+        !CanStandOnWater(*poly, pos, surface)) {
         return;
     }
     *floorY = surface;
@@ -192,7 +199,8 @@ static u32 CurrentPlayerEnv(PlayState* play) {
 }
 static void DrawGoldBootsOnFeet(PlayState* play, Player* player, int32_t limbIndex) {
     RemoteVisualState visual;
-    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() : ReadRemoteVisual(player, &visual);
+    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() && !Z64EquipLook_IsShown(sApi, ROC_BOOTS_KEY)
+                                                    : ReadRemoteVisual(player, &visual);
     if (!visible || (limbIndex != PLAYER_LIMB_L_FOOT && limbIndex != PLAYER_LIMB_R_FOOT)) {
         return;
     }
@@ -338,6 +346,7 @@ SOH_MOD_EXPORT void ModInit(void) {
 
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, HalveGravity);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawGoldBootsOnFeet);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, DrawGoldBootsOnFeet);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorDraw, ACTOR_PLAYER, KeepBootDrawValid);
     SOH_REGISTER_HOOK(sApi, OnBgCheckRaycastFloor, WalkOnWater);
     sApi->RegisterVB(VB_SET_STATIC_FLOOR_TYPE, StandOnDeadlyFloors);

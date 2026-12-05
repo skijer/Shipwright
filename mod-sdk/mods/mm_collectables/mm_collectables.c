@@ -15,6 +15,8 @@
 #define MM_COLLECTABLES_PAGE (SOH_ITEM_PAGE_QUEST_VANILLA + 1)
 #define MM_LAYOUT_KEY "nei.mm_collectables"
 #define REMAINS_FIRST_SLOT 0
+#define NOTEBOOK_KEY "nei.combo.bombers_notebook"
+#define NOTEBOOK_SLOT 18
 
 #define NOTE_A 0x02
 #define NOTE_C_DOWN 0x05
@@ -23,6 +25,10 @@
 #define NOTE_C_UP 0x0E
 
 #define SONG_MAX_NOTES 8
+#define LULLABY_KEY "mm.song.goron_lullaby"
+#define LULLABY_INTRO_KEY "mm.song.goron_lullaby_intro"
+#define LULLABY_PICKUP "mm.song.progressive_goron_lullaby"
+#define LULLABY_CHAIN "mm.chain.goron_lullaby"
 #define GUEST_SONG_MAX 4
 
 typedef struct {
@@ -129,7 +135,7 @@ static const SongDefinition sSongs[] = {
         NULL,
     },
     {
-        "mm.song.goron_lullaby",
+        LULLABY_KEY,
         sLullabyIcon,
         sLullabyName,
         8,
@@ -362,6 +368,9 @@ static const ALIGN_ASSET(2) char sSongColorDL[6][80] = {
     "__OTR__objects/object_gi_melody/gGiNocturneColorDL", "__OTR__objects/object_gi_melody/gGiPreludeColorDL"
 };
 static s32 SongIndexForKey(const char* key) {
+    if (strcmp(key, LULLABY_INTRO_KEY) == 0 || strcmp(key, LULLABY_PICKUP) == 0) {
+        key = LULLABY_KEY;
+    }
     for (s32 i = 0; i < SONG_COUNT; i++) {
         if (strcmp(sSongs[i].key, key) == 0) {
             return i;
@@ -418,7 +427,14 @@ static void RegisterRemains(void) {
         Z64Items_SetAction(&definition, sRemainsToggle[i], NULL);
         definition.onRemove = i == REMAINS_TWINMOLD ? TwinForget : ForgetWornRemains;
         const SOHCustomItemRandomizer randomizer = {
-            sizeof(SOHCustomItemRandomizer), 0, SOH_CUSTOM_ITEM_TYPE_ITEM, 0, 1, source->key, source->key, "",
+            sizeof(SOHCustomItemRandomizer),
+            SOH_CUSTOM_ITEM_RANDO_DUNGEON_REWARD,
+            SOH_CUSTOM_ITEM_TYPE_ITEM,
+            0,
+            1,
+            source->key,
+            source->key,
+            "",
         };
         Z64Items_SetLogic(&definition, &randomizer);
 
@@ -477,13 +493,73 @@ static void RegisterSongs(void) {
         definition.getItemEntry.drawFunc = DrawSongGetItem;
         Z64Items_SetTextbox(&definition, source->getItemText);
         Z64Items_SetPauseText(&definition, source->pauseText);
+        const bool isChainLevel = strcmp(source->key, LULLABY_KEY) == 0;
         const SOHCustomItemRandomizer randomizer = {
-            sizeof(SOHCustomItemRandomizer), 0, SOH_CUSTOM_ITEM_TYPE_ITEM, 0, 1, source->key, source->key, "",
+            sizeof(SOHCustomItemRandomizer),
+            SOH_CUSTOM_ITEM_RANDO_SONG,
+            SOH_CUSTOM_ITEM_TYPE_ITEM,
+            0,
+            isChainLevel ? 0 : 1,
+            source->key,
+            source->key,
+            "",
         };
         Z64Items_SetLogic(&definition, &randomizer);
 
         Z64Items_Register(sApi, &definition);
     }
+}
+
+static u16 ReadLullabyLevel(const SaveContext* save) {
+    if (sApi->IsCustomItemOwned(LULLABY_KEY)) {
+        return 2;
+    }
+    return sApi->IsCustomItemOwned(LULLABY_INTRO_KEY) ? 1 : 0;
+}
+
+static void ApplyLullabyLevel(SaveContext* save, u16 level) {
+    sApi->SetCustomItemOwned(LULLABY_INTRO_KEY, level > 0);
+    sApi->SetCustomItemOwned(LULLABY_KEY, level > 1);
+}
+
+static void RegisterLullabyItem(const char* key, const char* name, const char* text, u16 poolCount) {
+    const SOHCustomItemRandomizer randomizer = {
+        .structSize = sizeof(SOHCustomItemRandomizer),
+        .flags = SOH_CUSTOM_ITEM_RANDO_SONG | SOH_CUSTOM_ITEM_RANDO_PROGRESSIVE,
+        .type = SOH_CUSTOM_ITEM_TYPE_ITEM,
+        .poolCount = poolCount,
+        .logicKey = key,
+        .hintKey = LULLABY_PICKUP,
+    };
+    SOHCustomItemDefinition definition = Z64Items_Define(key, sLullabyIcon, sLullabyName);
+    definition.presentationFlags = SOH_ITEM_HIDE_FROM_KALEIDO | SOH_ITEM_HIDE_FROM_SAVE_EDITOR;
+    definition.displayName = name;
+    definition.getItemEntry.drawFunc = DrawSongGetItem;
+    Z64Items_SetTextbox(&definition, text);
+    Z64Items_SetLogic(&definition, &randomizer);
+    Z64Items_Register(sApi, &definition);
+}
+
+// Majora's Mask teaches the Goron Lullaby in two halves; the pool carries one pickup per half.
+static void RegisterLullabyChain(void) {
+    if (!SOH_MOD_API_HAS(sApi, RegisterProgressiveChain)) {
+        return;
+    }
+    RegisterLullabyItem(LULLABY_INTRO_KEY, "Goron Lullaby Intro",
+                        "You learned the %rGoron Lullaby Intro%w! The first half of a father's song.", 0);
+    RegisterLullabyItem(LULLABY_PICKUP, "Progressive Goron Lullaby", NULL, 2);
+    static const SOHProgressiveLevel levels[] = { { LULLABY_INTRO_KEY }, { LULLABY_KEY } };
+    const SOHProgressiveChain chain = {
+        .structSize = sizeof(SOHProgressiveChain),
+        .key = LULLABY_CHAIN,
+        .pickupKey = LULLABY_PICKUP,
+        .levels = levels,
+        .levelCount = ARRAY_COUNT(levels),
+        .firstLevel = 1,
+        .readLevel = ReadLullabyLevel,
+        .applyLevel = ApplyLullabyLevel,
+    };
+    sApi->RegisterProgressiveChain(&chain);
 }
 
 static void RegisterCollectablesLayout(void) {
@@ -508,6 +584,7 @@ static void RegisterCollectablesLayout(void) {
     for (s32 i = 0; i < SONG_COUNT; ++i) {
         sApi->PlaceLayoutItem(sSongs[i].key, MM_LAYOUT_KEY, sSongs[i].cell);
     }
+    sApi->PlaceLayoutItem(NOTEBOOK_KEY, MM_LAYOUT_KEY, NOTEBOOK_SLOT);
     static const SOHLayoutVanilla shared[] = {
         { "nei.mm_collectables.hearts", MM_LAYOUT_KEY, SOH_LAYOUT_COLLECTABLES, 24, 22 },
         { "nei.mm_collectables.strength", MM_LAYOUT_KEY, SOH_LAYOUT_EQUIPMENT, 8, 5 },
@@ -533,16 +610,15 @@ static void RegisterNotebook(void) {
         .structSize = sizeof(SOHCustomItemRandomizer),
         .type = SOH_CUSTOM_ITEM_TYPE_ITEM,
         .poolCount = 0,
-        .logicKey = "nei.combo.bombers_notebook",
-        .hintKey = "nei.combo.bombers_notebook",
+        .logicKey = NOTEBOOK_KEY,
+        .hintKey = NOTEBOOK_KEY,
     };
     SOHCustomItemDefinition item =
-        Z64Items_Define("nei.combo.bombers_notebook", "__OTR__icon_item_static_yar/gItemIconBombersNotebookTex", NULL);
+        Z64Items_Define(NOTEBOOK_KEY, "__OTR__icon_item_static_yar/gItemIconBombersNotebookTex", NULL);
     item.displayName = "Bomber's Notebook";
     item.pauseText = "%rBomber's Notebook&%wA record of promises in Termina. No controls in this world.";
     item.getItemText = "You got %rBomber's Notebook%w!&It records promises in Termina and unlocks no ability here.";
-    item.preferredPage = SOH_ITEM_PAGE_QUEST_VANILLA + 6;
-    item.preferredSlot = 0;
+    Z64Items_SetPlacement(&item, MM_COLLECTABLES_PAGE, NOTEBOOK_SLOT, 0);
     item.randomizer = &randomizer;
     Z64Items_SetGetItemModel(&item, "__OTR__objects/object_gi_schedule/gGiBombersNotebookDL");
     Z64Items_Register(sApi, &item);
@@ -553,6 +629,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     ForgetPlayedNotes();
     RegisterRemains();
     RegisterSongs();
+    RegisterLullabyChain();
     PublishPageSongs();
     RegisterCollectablesLayout();
     RemainsAllies_Register(sApi);

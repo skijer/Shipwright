@@ -38,8 +38,8 @@
 
 #define MOVING_SLASH_MIN_SPEED 2.0f
 
-#define OCARINA_INSTRUMENT_OFF 0
 #define OCARINA_INSTRUMENT_WHISTLE 3
+#define MM_OCARINA_INSTRUMENT_WHISTLING_FLUTE 3
 #define OCARINA_NOTE_NONE 0xFF
 // LinkAnimation advances R_UPDATE_RATE * 0.5 clip frames per update, and the rate is always 3.
 #define CLIP_FRAMES_PER_UPDATE 1.5f
@@ -499,7 +499,6 @@ static LinkAnimationHeader* sWhistlePlay;
 static LinkAnimationHeader* sWhistleLower;
 static u8 sWhistlePhase;
 static bool sIsOcarinaOut;
-static bool sIsInstrumentLent;
 static bool sWasNoteStruck;
 static u8 sLastNote = OCARINA_NOTE_NONE;
 
@@ -572,10 +571,6 @@ static void StopWhistling(PlayState* play, Player* player) {
     }
     sWhistlePhase = WHISTLE_IDLE;
     sWasNoteStruck = false;
-    if (sIsInstrumentLent) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        sIsInstrumentLent = false;
-    }
 }
 
 static void UpdateWhistle(PlayState* play, Player* player) {
@@ -587,7 +582,7 @@ static void UpdateWhistle(PlayState* play, Player* player) {
         sIsOcarinaOut = false;
     }
     if (!sIsOcarinaOut) {
-        if (sWhistlePhase != WHISTLE_IDLE || sIsInstrumentLent) {
+        if (sWhistlePhase != WHISTLE_IDLE) {
             StopWhistling(play, player);
         }
         return;
@@ -598,11 +593,6 @@ static void UpdateWhistle(PlayState* play, Player* player) {
     bool isRaising = sWhistlePhase == WHISTLE_RAISING && player->skelAnime.animation == sWhistleRaise;
     if (isRaising || sWhistlePhase == WHISTLE_LOWERING) {
         return;
-    }
-    if (isSessionOpen) {
-        // Re-applied every frame: the message system sets the instrument again around opening.
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_WHISTLE);
-        sIsInstrumentLent = true;
     }
     if (isSessionOpen || sWhistlePhase == WHISTLE_RAISING) {
         PoseWhistle(play, player);
@@ -848,10 +838,6 @@ static void ForgetScene(int16_t sceneNum) {
     sIsOcarinaOut = false;
     sWasNoteStruck = false;
     sLastNote = OCARINA_NOTE_NONE;
-    if (sIsInstrumentLent) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        sIsInstrumentLent = false;
-    }
 }
 
 static bool CanWearMask(Player* player, PlayState* play) {
@@ -903,6 +889,8 @@ static void RegisterForm(void) {
     kafei.transformAnim = LoadMmAnim(sMaskOnPath);
     kafei.transformMask = sApi->HasResource(sMaskDL) ? sMaskDL : NULL;
     kafei.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    kafei.ocarinaInstrument = OCARINA_INSTRUMENT_WHISTLE;
+    kafei.songVoice = MM_OCARINA_INSTRUMENT_WHISTLING_FLUTE;
     kafei.actions = sActions;
     kafei.actionCount = ARRAY_COUNT(sActions);
     kafei.onEnter = EnterKafei;

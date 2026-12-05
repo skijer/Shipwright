@@ -480,10 +480,8 @@ static void HandDraw(PlayState* play, Player* p, int32_t limb) {
         }
         DrawPieces(c, Level(c), play);
         Matrix_Pop();
-        Color_RGB8 color = Player_GetTunicColor(p->currentTunic);
         OPEN_DISPS(play->state.gfxCtx);
         Gfx_SetupDL_25Opa(play->state.gfxCtx);
-        gDPSetEnvColor(POLY_OPA_DISP++, color.r, color.g, color.b, 0);
         gSPLoadGeometryMode(POLY_OPA_DISP++, G_ZBUFFER | G_SHADE | G_CULL_BACK | G_LIGHTING | G_SHADING_SMOOTH);
         CLOSE_DISPS(play->state.gfxCtx);
     }
@@ -638,7 +636,11 @@ static bool RegisterItems(void) {
     }
     for (int c = 0; c < CH_COUNT; c++) {
         sPools[c].structSize = sizeof(SOHCustomItemRandomizer);
-        sPools[c].flags = SOH_CUSTOM_ITEM_RANDO_ADVANCEMENT | SOH_CUSTOM_ITEM_RANDO_PROGRESSIVE;
+        sPools[c].flags = SOH_CUSTOM_ITEM_RANDO_ADVANCEMENT | SOH_CUSTOM_ITEM_RANDO_PROGRESSIVE |
+                          SOH_CUSTOM_ITEM_RANDO_SCARCE_DROP;
+        // The game's own copies already get Plentiful's extra one, except the Hookshot's.
+        if (c != CH_HOOK)
+            sPools[c].flags |= SOH_CUSTOM_ITEM_RANDO_NO_EXTRA_COPY;
         sPools[c].type = SOH_CUSTOM_ITEM_TYPE_ITEM;
         sPools[c].poolCount = c == CH_KOKIRI ? 2 : 1;
         sPools[c].progressionGroup = sChain[c];

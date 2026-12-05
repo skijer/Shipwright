@@ -18,6 +18,12 @@ The same mod exists for 2Ship (`2ship-unbound-mod-nei/mod-sdk/mods/pak_loader`).
 - **Emotes** (column 2): choose one, then hold L and press D-Pad Down, or press **Play Emote**. Moving or acting
   stops it.
 - **Pack Library** (column 3): import PAK/ZOBJ, install O2R/OTR, root height per appearance, status.
+- **Mods > Equipment**: one row per custom sword, shield, tunic and boots, whichever mod registered it. A sword or
+  shield takes any sword or shield piece; a tunic takes a whole body; boots take a body's shins and feet. The look
+  shows while that item is worn by Child or Adult Link. `equipment_looks.h` is Ocarina of Time only.
+
+A worn custom sword or shield claims its slot: the vanilla slot's piece (Kokiri/Master/Biggoron Sword,
+Deku/Hylian/Mirror Shield) is not drawn over or under it, and a body's own back shield is left out.
 
 `.pak` and `.zobj` files anywhere under the mods folder, subfolders included, are read at start (host
 `ReadModsFolderFiles`). **Import PAK / ZOBJ** copies the chosen file there under a plain name; hosts without that
@@ -66,6 +72,10 @@ Fierce Deity lazily asks these optional services, regardless of mod load order:
 - `nei.pak_loader.fd_body.v1`: `bool(Player*, int32_t, Gfx**, Gfx*, Vec3f*)`.
 - `nei.pak_loader.fd_face.v1`: `bool(const char**, const char**)`.
 - `nei.pak_loader.fd_active.v1`: `bool(void)`; suppresses FD's additional original sword drawing.
+
+Custom equipment mods ask `nei.pak_loader.equip_look.v1`, `bool(const char* equipKey)`, through
+`Z64EquipLook_IsShown` (`mod-sdk/include/z64items/z64equiplook.h`): while it holds they skip their own model and
+leave the vanilla hand, sheath and feet lists to the pack look.
 
 ## Validation
 

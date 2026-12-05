@@ -64,8 +64,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     item.displayName = "Great Spin Attack";
     item.pauseText = "%rGreat Spin Attack&%wHold B to charge your sword, then release B for a magical spin.";
     item.getItemText = "You got %rGreat Spin Attack%w!&Hold B and release to unleash a magical charged spin.";
-    item.preferredPage = SOH_ITEM_PAGE_QUEST_VANILLA + 7;
-    item.preferredSlot = 0;
+    item.presentationFlags |= SOH_ITEM_LIST_AS_RANDO_COLLECTIBLE;
     item.randomizer = &sRandomizer;
     item.getItemEntry.drawFunc = DrawReward;
     if (!Z64Items_Register(sApi, &item)) {

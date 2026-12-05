@@ -26,7 +26,6 @@
 #define KEATON_GUARD_REWARD 15
 #define KEATON_MASK_PAGE 1
 #define KEATON_MASK_SLOT 6
-#define OCARINA_INSTRUMENT_OFF 0
 #define OCARINA_INSTRUMENT_FLUTE 6
 
 #define TAIL_SEGMENTS 9
@@ -1521,36 +1520,6 @@ static void ResolveKeatonGrab(bool* should, va_list args) {
     Z64Strength_ResolvePrevent(should, Z64STRENGTH_OFFSET_DEKU);
 }
 
-static bool sIsFluteOut;
-
-static bool IsHoldingOcarina(Player* player) {
-    return player->rightHandType == PLAYER_MODELTYPE_RH_OCARINA || player->rightHandType == PLAYER_MODELTYPE_RH_OOT;
-}
-
-// Rewritten every frame: the message system sets its own instrument again when it opens, and the last write wins.
-static void UpdateFluteVoice(PlayState* play, Player* player) {
-    bool isSessionOpen = play->msgCtx.msgMode != MSGMODE_NONE;
-
-    if (IsHoldingOcarina(player)) {
-        sIsFluteOut = true;
-    } else if (!isSessionOpen) {
-        if (sIsFluteOut) {
-            AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        }
-        sIsFluteOut = false;
-    }
-    if (sIsFluteOut && isSessionOpen) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_FLUTE);
-    }
-}
-
-static void PutFluteAway(void) {
-    if (sIsFluteOut) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        sIsFluteOut = false;
-    }
-}
-
 static u8 sHumanMeleeDamage[2] = { 1, 1 };
 
 static void EnterKeaton(PlayState* play, Player* player) {
@@ -1572,7 +1541,6 @@ static void ExitKeaton(PlayState* play, Player* player) {
     StopFistTrails(play);
     CloseReflector(player);
     sShotActive = false;
-    PutFluteAway();
     ClearState();
     // OoT keeps AT_ON enabled and gates sword attacks with meleeWeaponState; leaving it cleared makes every swing miss.
     player->meleeWeaponState = 0;
@@ -1613,7 +1581,6 @@ static void UpdateKeaton(PlayState* play, Player* player) {
     UpdateTails(player);
     UpdateClimb(play, player);
     UpdateAirMoves(play, player);
-    UpdateFluteVoice(play, player);
 }
 
 static bool CanWearMask(Player* player, PlayState* play) {
@@ -1644,29 +1611,6 @@ static void DrawKeatonGetItem(PlayState* play, GetItemEntry* entry) {
 static const SOHCustomItemRandomizer sRandomizerItem = {
     sizeof(SOHCustomItemRandomizer), 0, SOH_CUSTOM_ITEM_TYPE_ITEM, 0, 1, KEATON_MASK_KEY, KEATON_MASK_KEY, "",
 };
-
-static bool sGuardBorrowedMask;
-static void OfferKeatonToGuard(void) {
-    if (gPlayState == NULL) {
-        sGuardBorrowedMask = false;
-        return;
-    }
-    Player* player = GET_PLAYER(gPlayState);
-    if (sApi->IsFormActive(KEATON_FORM_KEY)) {
-        player->currentMask = PLAYER_MASK_KEATON;
-        sGuardBorrowedMask = true;
-    } else if (sGuardBorrowedMask) {
-        if (player->currentMask == PLAYER_MASK_KEATON) {
-            player->currentMask = PLAYER_MASK_NONE;
-        }
-        sGuardBorrowedMask = false;
-    }
-}
-static void KeepBorrowedMask(bool* should, va_list args) {
-    if (sApi->IsFormActive(KEATON_FORM_KEY)) {
-        *should = false;
-    }
-}
 
 static void RegisterMask(void) {
     SOHCustomItemDefinition mask = Z64Items_Define(KEATON_MASK_KEY, sIconTex, sNameTex);
@@ -1707,10 +1651,6 @@ static uint16_t ResolveKeatonEquipment(int32_t equipType, uint16_t value) {
     }
 }
 
-static bool AllowsKeatonItem(uint16_t item, const char* customKey) {
-    return item == ITEM_OCARINA_FAIRY || item == ITEM_OCARINA_TIME;
-}
-
 static void RegisterForm(void) {
     SOHFormDefinition keaton = { 0 };
 
@@ -1724,10 +1664,11 @@ static void RegisterForm(void) {
     keaton.rootScaleChild = KEATON_ROOT_SCALE_CHILD;
     keaton.rootDrop = KEATON_ROOT_DROP;
     keaton.resolveEquipment = ResolveKeatonEquipment;
-    keaton.allowsButtonItem = AllowsKeatonItem;
     keaton.transformMask = sMaskDL;
     keaton.transformAnim = sMaskOn;
     keaton.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    keaton.wornMask = PLAYER_MASK_KEATON;
+    keaton.ocarinaInstrument = OCARINA_INSTRUMENT_FLUTE;
     keaton.actions = sActions;
     keaton.actionCount = ARRAY_COUNT(sActions);
     keaton.onEnter = EnterKeaton;
@@ -1752,6 +1693,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterForm();
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawKeatonParts);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, ResolveKeatonBody);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, ResolveKeatonBody);
     // This hook's id is the actor's, not the sound type: the type is checked inside.
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorPlaySfx, ACTOR_PLAYER, SpeakWithDekuVoice);
     SOH_REGISTER_HOOK(sApi, OnActorUpdate, RealignReflectedProjectile);
@@ -1760,7 +1702,4 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnBgCheckResolveWallFlags, AllowKeatonWall);
     sApi->RegisterVB(VB_USE_STRENGTH_UPGRADE, ResolveKeatonStrength);
     sApi->RegisterVB(VB_PREVENT_STRENGTH, ResolveKeatonGrab);
-    sApi->RegisterVB(VB_DRAW_PLAYER_MASK, KeepBorrowedMask);
-    sApi->RegisterVB(VB_PLAYER_UNEQUIP_MASK_WITHOUT_BUTTON, KeepBorrowedMask);
-    SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, OfferKeatonToGuard);
 }

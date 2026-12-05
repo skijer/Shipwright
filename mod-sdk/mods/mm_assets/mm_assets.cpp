@@ -2,6 +2,7 @@
 // bundled ZAPD entirely in memory; the game saves the resulting mm.o2r to mods/ after asking the player.
 #include "soh/ModApi/ModApi.h"
 #include "sfx/mm_sfx_service.h"
+#include "sfx/mm_song_jingle.h"
 #include "Utils/VirtualFileSystem.h"
 #include "shared_asset_archive.h"
 
@@ -387,6 +388,7 @@ extern "C" SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
 
 extern "C" SOH_MOD_EXPORT void ModInit(void) {
     MmSfxService_Init(sApi);
+    MmSongJingle_Init(sApi);
     if (HasExtractedAssets()) {
         SOH_REGISTER_HOOK(sApi, OnSceneInit, CreateSharedAssetsOnce);
         return;

@@ -2,6 +2,7 @@
 #include <math.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -221,7 +222,8 @@ static u32 CurrentPlayerEnv(PlayState* play) {
 }
 static void DrawClimbBootsOnFeet(PlayState* play, Player* player, int32_t limbIndex) {
     RemoteVisualState visual;
-    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() : ReadRemoteVisual(player, &visual);
+    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() && !Z64EquipLook_IsShown(sApi, CLIMB_BOOTS_KEY)
+                                                    : ReadRemoteVisual(player, &visual);
     if (!visible || (limbIndex != PLAYER_LIMB_L_FOOT && limbIndex != PLAYER_LIMB_R_FOOT)) {
         return;
     }
@@ -370,6 +372,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, KeepFootingOnSlopes);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorDraw, ACTOR_PLAYER, KeepBootDrawValid);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawClimbBootsOnFeet);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, DrawClimbBootsOnFeet);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnPlayerActionHandler, SOH_PLAYER_ACTION_ZTARGET_A, JumpFromSteepSlope);
     sApi->RegisterVB(VB_SET_STATIC_FLOOR_TYPE, KeepGripOnIce);
 }

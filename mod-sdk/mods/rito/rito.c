@@ -29,8 +29,8 @@
 #define ANIM_VALUES_PER_FRAME 67
 #define MM_ANIM_BASE_TRANSL_X (-57)
 #define JUMP_GRAVITY (-1.2f)
-#define OCARINA_INSTRUMENT_OFF 0
 #define OCARINA_INSTRUMENT_HARP 4
+#define MM_OCARINA_INSTRUMENT_HARP 4
 #define OCARINA_NOTE_NONE 0xFF
 #define CLIP_FRAMES_PER_UPDATE 1.5f
 
@@ -1538,9 +1538,6 @@ static void UpdateHarp(PlayState* play, Player* player) {
     if (IsHoldingOcarina(player)) {
         sIsOcarinaOut = true;
     } else if (!isSessionOpen) {
-        if (sIsOcarinaOut) {
-            AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        }
         sIsOcarinaOut = false;
         sHarpPhase = HARP_IDLE;
     }
@@ -1551,10 +1548,6 @@ static void UpdateHarp(PlayState* play, Player* player) {
     bool isRaising = sHarpPhase == HARP_RAISING && IsPlaying(player, CLIP_HARP_RAISE);
     if (isRaising || sHarpPhase == HARP_LOWERING) {
         return;
-    }
-    if (isSessionOpen) {
-        // Re-applied every frame: the message system sets the instrument again around opening.
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_HARP);
     }
     if (isSessionOpen || sHarpPhase == HARP_RAISING) {
         PoseHarp(play, player);
@@ -1708,10 +1701,7 @@ static void ExitRito(PlayState* play, Player* player) {
     bool wasBusy = IsRitoBusy(player);
 
     ResetState(play);
-    if (sIsOcarinaOut) {
-        AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
-        sIsOcarinaOut = false;
-    }
+    sIsOcarinaOut = false;
     player->actor.gravity = JUMP_GRAVITY;
     if (wasBusy) {
         func_80839FFC(player, play);
@@ -1754,18 +1744,9 @@ static uint16_t ResolveRitoEquipment(int32_t equipType, uint16_t value) {
 }
 
 static bool IsAllowedCustomItem(const char* customKey) {
-    static const char* const sAllowed[] = {
-        "nei.deku_form_mask", "nei.goron_form_mask", "nei.zora_form_mask",   "nei.keaton_form_mask",
-        "nei.mask_kafei",     "nei.garo_form_mask",  "nei.gerudo_form_mask", "nei.fierce_deity_mask",
-        "nei.rocs_feather",   "nei.rocs_cape",       "nei.progressive_rocs",
-    };
+    static const char* const sAllowed[] = { "nei.rocs_feather", "nei.rocs_cape", "nei.progressive_rocs" };
 
-    for (u32 i = 0; i < ARRAY_COUNT(sAllowed); i++) {
-        if (strcmp(customKey, sAllowed[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return Z64Items_IsKeyIn(customKey, sAllowed, ARRAY_COUNT(sAllowed));
 }
 
 static bool AllowsRitoItem(uint16_t item, const char* customKey) {
@@ -1824,6 +1805,8 @@ static void RegisterForm(void) {
     rito.allowsButtonItem = AllowsRitoItem;
     rito.transformAnim = LoadMaskOnAnim();
     rito.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    rito.ocarinaInstrument = OCARINA_INSTRUMENT_HARP;
+    rito.songVoice = MM_OCARINA_INSTRUMENT_HARP;
     rito.actions = sActions;
     rito.actionCount = ARRAY_COUNT(sActions);
     rito.onEnter = EnterRito;
@@ -1914,6 +1897,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterForm();
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveAnim, ResolveLanding);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, ResolveRitoBody);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, ResolveRitoBody);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawRitoParts);
     SOH_REGISTER_HOOK(sApi, OnOcarinaNote, NoteStruck);
     SOH_REGISTER_HOOK(sApi, OnOcarinaPlaybackNote, PlaybackNoteStruck);

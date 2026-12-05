@@ -1,8 +1,8 @@
 {
   "name": "mm_skills",
   "author": "Skijer",
-  "version": "1.0",
+  "version": "1.0.1",
   "display_name": "Majora's Mask: Skills",
-  "description": "Under Shuffle Speak each Majora's Mask form speaks its own language: Deku with the Deku, Goron with the Gorons, Zora with the Zoras and Gerudo with the Gerudo.",
+  "description": "Under Shuffle Speak each Majora's Mask form speaks its own language: Deku with the Deku and Kokiri, Goron with the Gorons, Zora with the Zoras, Gerudo with the Gerudo, the Fierce Deity with Hylians, and a Garo with the shadowy dealers.",
   "game": "oot"
 }

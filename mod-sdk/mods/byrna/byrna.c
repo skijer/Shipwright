@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "z64items.h"
+#include "z64equiplook.h"
 #include "align_asset_macro.h"
 #include "functions.h"
 #include "macros.h"
@@ -141,7 +142,7 @@ static void GripCane(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDL
         return;
     }
 
-    if (limbIndex == PLAYER_LIMB_L_HAND && IsWielding(player)) {
+    if (limbIndex == PLAYER_LIMB_L_HAND && IsWielding(player) && !Z64EquipLook_IsShown(sApi, BYRNA_KEY)) {
         *dList = ResourceMgr_LoadGfxByName(sGripDL[gSaveContext.linkAge]);
     }
 }

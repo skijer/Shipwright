@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -439,7 +440,8 @@ static void DrawOnPlayer(Actor* actor, PlayState* play) {
     if (!visible || (player->stateFlags2 & PLAYER_STATE2_DISABLE_DRAW)) {
         return;
     }
-    if (local || visual.adult) {
+    bool hasOwnBoots = local ? !Z64EquipLook_IsShown(sApi, PEGASUS_BOOTS_KEY) : visual.adult;
+    if (hasOwnBoots) {
         DrawRedBoots(player, play);
     }
     if (local ? sPegasus.state == PEGASUS_RUNNING && gSaveContext.magic > 0 : visual.flags[0]) {

@@ -344,9 +344,6 @@ static Actor* sEnemySnapshot[ENEMY_SNAPSHOT_MAX];
 static s32 sEnemySnapshotCount;
 static bool sIsLaughPending;
 static bool sHaveDeathFlamesSpawned;
-#define REVEALED_MAX 64
-static Actor* sRevealed[REVEALED_MAX];
-static s32 sRevealedCount;
 static bool sIsOcarinaOut;
 // Written on the game thread; the note hook runs on the audio thread and only reads it.
 static MmOcarinaNoteFunc sChantVoice;
@@ -1636,6 +1633,11 @@ static void FixStrikeDamage(Actor* victim, ColliderInfo* attack, float* damage) 
     }
 }
 
+// Falling into a grotto hole puts Link under the ground, where water boxes still answer but no floor is left.
+static bool CanStandOnWater(CollisionPoly* floorPoly, const Vec3f* rayStart, f32 surface) {
+    return floorPoly != NULL && surface <= rayStart->y;
+}
+
 static void WalkOnWater(CollisionContext* colCtx, Vec3f* pos, Actor* actor, CollisionPoly** poly, int32_t* bgId,
                         float* floorY) {
     PlayState* play = gPlayState;
@@ -1649,43 +1651,24 @@ static void WalkOnWater(CollisionContext* colCtx, Vec3f* pos, Actor* actor, Coll
     if ((player->stateFlags1 & PLAYER_STATE1_IN_WATER) || actor->velocity.y > 0.0f) {
         return;
     }
-    if (!WaterBox_GetSurface1(play, colCtx, pos->x, pos->z, &surface, &waterBox) || surface <= *floorY) {
+    if (!WaterBox_GetSurface1(play, colCtx, pos->x, pos->z, &surface, &waterBox) || surface <= *floorY ||
+        !CanStandOnWater(*poly, pos, surface)) {
         return;
     }
     *floorY = surface;
 }
 
-// lensActive would bring the overlay, which masks the reveal.
-static void RevealHidden(PlayState* play) {
-    if (play->roomCtx.curRoom.lensMode != LENS_MODE_HIDE_ACTORS) {
-        return;
-    }
-    for (s32 category = 0; category < ACTORCAT_MAX; category++) {
-        for (Actor* actor = play->actorCtx.actorLists[category].head; actor != NULL; actor = actor->next) {
-            if (!(actor->flags & ACTOR_FLAG_REACT_TO_LENS) || sRevealedCount >= REVEALED_MAX) {
-                continue;
-            }
-            actor->flags &= ~ACTOR_FLAG_REACT_TO_LENS;
-            sRevealed[sRevealedCount++] = actor;
-        }
+// He sees what the Lens shows across the whole screen, for free.
+static void SeeThroughIllusions(void) {
+    if (SOH_MOD_API_HAS(sApi, RequestLens)) {
+        sApi->RequestLens(GARO_FORM_KEY, false);
     }
 }
 
-static void ConcealRevealed(PlayState* play) {
-    for (s32 i = 0; i < sRevealedCount; i++) {
-        if (IsActorAlive(play, sRevealed[i])) {
-            sRevealed[i]->flags |= ACTOR_FLAG_REACT_TO_LENS;
-        }
+static void StopSeeingThroughIllusions(void) {
+    if (SOH_MOD_API_HAS(sApi, ReleaseLens)) {
+        sApi->ReleaseLens(GARO_FORM_KEY);
     }
-    sRevealedCount = 0;
-}
-
-static void HideFakes(Actor* actor, PlayState* play, bool* drawVanilla) {
-    if (!IsGaro() || !(actor->flags & ACTOR_FLAG_REACT_TO_LENS) || play->actorCtx.lensActive ||
-        play->roomCtx.curRoom.lensMode == LENS_MODE_HIDE_ACTORS || actor->room != play->roomCtx.curRoom.num) {
-        return;
-    }
-    *drawVanilla = false;
 }
 
 static bool IsHoldingOcarina(Player* player) {
@@ -1714,10 +1697,6 @@ static void ChantNote(uint8_t note, float modulator, int8_t bend) {
         }
     }
     sLastChantNote = note;
-}
-
-static void PlaybackChantNote(uint8_t note, float modulator) {
-    ChantNote(note, modulator, 0);
 }
 
 static void SilenceChant(void) {
@@ -2114,7 +2093,7 @@ static void ExitGaro(PlayState* play, Player* player) {
     bool wasBusy = IsGaroBusy(player);
 
     ResetState(play, player);
-    ConcealRevealed(play);
+    StopSeeingThroughIllusions();
     SilenceChant();
     sIsOcarinaOut = false;
     if (wasBusy) {
@@ -2152,7 +2131,7 @@ static void UpdateGaro(PlayState* play, Player* player) {
     UpdateOrbs(play, player);
     EscortReflectedShot(play, player);
     PoseHybrid(play, player);
-    RevealHidden(play);
+    SeeThroughIllusions();
     UpdateOcarinaVoice(play, player);
     BurnOnDeath(play, player);
     WatchForKills(play);
@@ -2165,7 +2144,6 @@ static void ForgetScene(int16_t sceneNum) {
     sAreOrbQuadsReady = false;
     sIsReflectQuadReady = false;
     sIsHybridReady = false;
-    sRevealedCount = 0;
     sTrailLeft = -1;
     sTrailRight = -1;
     Z64Aiming_Drop();
@@ -2279,17 +2257,10 @@ static uint16_t ResolveGaroEquipment(int32_t equipType, uint16_t value) {
 
 static bool IsAllowedCustomItem(const char* customKey) {
     static const char* const sAllowed[] = {
-        "nei.deku_form_mask", "nei.goron_form_mask",   "nei.zora_form_mask",   "nei.keaton_form_mask",
-        "nei.mask_kafei",     "nei.fierce_deity_mask", "nei.gerudo_form_mask", "nei.whip",
-        "nei.beetle",         "nei.switch_hook",       "nei.somaria",          "nei.rito_form_mask",
+        "nei.whip", "nei.beetle", "nei.switch_hook", "nei.somaria", "nei.dominion_rod",
     };
 
-    for (u32 i = 0; i < ARRAY_COUNT(sAllowed); i++) {
-        if (strcmp(customKey, sAllowed[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return Z64Items_IsKeyIn(customKey, sAllowed, ARRAY_COUNT(sAllowed));
 }
 
 static bool AllowsGaroItem(uint16_t item, const char* customKey) {
@@ -2321,6 +2292,7 @@ static void RegisterForm(void) {
     garo.transformAnim = LoadMaskOnAnim();
     garo.transformMask = sMaskDL;
     garo.transformVoiceSfx = NA_SE_VO_LI_FALL_L;
+    garo.songVoice = MM_OCARINA_INSTRUMENT_IKANA_KING;
     garo.actions = sActions;
     garo.actionCount = ARRAY_COUNT(sActions);
     garo.onEnter = EnterGaro;
@@ -2346,9 +2318,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnPlayerFilterInput, HandleIncomingHit);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorPlaySfx, ACTOR_PLAYER, SpeakWithIgosVoice);
     SOH_REGISTER_HOOK(sApi, OnBgCheckRaycastFloor, WalkOnWater);
-    SOH_REGISTER_HOOK(sApi, OnActorDraw, HideFakes);
     SOH_REGISTER_HOOK(sApi, OnOcarinaNote, ChantNote);
-    SOH_REGISTER_HOOK(sApi, OnOcarinaPlaybackNote, PlaybackChantNote);
     SOH_REGISTER_HOOK(sApi, OnCollisionResolveDamage, FixStrikeDamage);
     SOH_REGISTER_HOOK(sApi, OnSceneInit, ForgetScene);
     sApi->RegisterVB(VB_GERUDOS_BE_FRIENDLY, PassAsGerudo);

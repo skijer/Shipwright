@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "z64items.h"
+#include "z64equiplook.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -774,9 +775,14 @@ static bool IsShieldInHand(Player* player) {
     return player->rightHandType == PLAYER_MODELTYPE_RH_SHIELD;
 }
 
+// A pack look takes the hand and back, but the board under Link's feet stays the Kite Shield.
+static bool IsPackLookWorn(void) {
+    return !IsRiding() && Z64EquipLook_IsShown(sApi, KITE_SHIELD_KEY);
+}
+
 static void HideVanillaShield(Player* player, int32_t limbIndex, Gfx** dList, Gfx* limbDList, Vec3f* pos) {
     RemoteVisualState visual;
-    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() : ReadRemoteVisual(player, &visual);
+    bool visible = player == GET_PLAYER(gPlayState) ? IsWorn() && !IsPackLookWorn() : ReadRemoteVisual(player, &visual);
     s32 age = gSaveContext.linkAge;
 
     if (!visible) {
@@ -847,13 +853,16 @@ static void DrawOnLimb(PlayState* play, Player* player, int32_t limbIndex) {
     if (riding) {
         return;
     }
+    bool packLook = local && IsPackLookWorn();
     if (limbIndex == PLAYER_LIMB_R_HAND && IsShieldInHand(player)) {
         if (local) {
             player->shieldQuad.base.colType = COLTYPE_WOOD;
         }
-        DrawShieldModel(play);
+        if (!packLook) {
+            DrawShieldModel(play);
+        }
     } else if (limbIndex == PLAYER_LIMB_SHEATH && IsShieldOnBack(player) && !IsShieldInHand(player) &&
-               player->rightHandType != PLAYER_MODELTYPE_RH_FF) {
+               player->rightHandType != PLAYER_MODELTYPE_RH_FF && !packLook) {
         DrawShieldModel(play);
     }
 }
@@ -1002,6 +1011,8 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, TickSurf);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, HideVanillaShield);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawOnLimb);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, HideVanillaShield);
+    SOH_REGISTER_HOOK(sApi, OnPausePlayerPostLimbDraw, DrawOnLimb);
     SOH_REGISTER_HOOK(sApi, OnSceneInit, AbortOnSceneChange);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorDraw, ACTOR_PLAYER, PoseBeforeDraw);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorDrawEnd, ACTOR_PLAYER, RestorePoseAfterDraw);
