@@ -1534,40 +1534,52 @@
                 "description": "Invulnerable: an enemy without its soul cannot be damaged.\nNo Spawn: an enemy without its soul is removed when it appears. Rooms that wait for their enemies to be defeated still open."
             },
             "gbk_stone_count": {
-                "name": "GBK Stone Count"
+                "name": "GBK Stone Count",
+                "description": "Spiritual Stones needed for Ganon's Boss Key with Ganon's Boss Key set to Trigger-Stones."
             },
             "gbk_dungeon_count": {
-                "name": "GBK Dungeon Count"
+                "name": "GBK Dungeon Count",
+                "description": "Dungeons to complete, by taking the blue warp after the boss, for Ganon's Boss Key with Ganon's Boss Key set to Trigger-Dungeons."
             },
             "gbk_reward_count": {
-                "name": "GBK Reward Count"
+                "name": "GBK Reward Count",
+                "description": "Spiritual Stones and Medallions, in any mix, needed for Ganon's Boss Key with Ganon's Boss Key set to Trigger-Rewards."
             },
             "gbk_token_count": {
-                "name": "GBK Token Count"
+                "name": "GBK Token Count",
+                "description": "Gold Skulltula Tokens needed for Ganon's Boss Key with Ganon's Boss Key set to Trigger-Tokens."
             },
             "gbk_triforce_count": {
-                "name": "GBK Triforce Piece Count"
+                "name": "GBK Triforce Piece Count",
+                "description": "Triforce Pieces needed for Ganon's Boss Key with Ganon's Boss Key set to Trigger-Triforce Pieces."
             },
             "ganons_soul": {
-                "name": "Ganon's Soul"
+                "name": "Ganon's Soul",
+                "description": "Ganon cannot be defeated until Link finds his soul.\n\nStart With - No soul to find: Ganon fights as usual.\n\nAny Dungeon, Overworld, Anywhere - The soul is an item shuffled into that part of the world.\n\nTrigger - The soul is granted once the requirement below is met."
             },
             "ganons_soul_medallion_count": {
-                "name": "Ganon's Soul Medallion Count"
+                "name": "Ganon's Soul Medallion Count",
+                "description": "Medallions needed for Ganon's Soul with Ganon's Soul set to Trigger-Medallions."
             },
             "ganons_soul_stone_count": {
-                "name": "Ganon's Soul Stone Count"
+                "name": "Ganon's Soul Stone Count",
+                "description": "Spiritual Stones needed for Ganon's Soul with Ganon's Soul set to Trigger-Stones."
             },
             "ganons_soul_dungeon_count": {
-                "name": "Ganon's Soul Dungeon Count"
+                "name": "Ganon's Soul Dungeon Count",
+                "description": "Dungeons to complete, by taking the blue warp after the boss, for Ganon's Soul with Ganon's Soul set to Trigger-Dungeons."
             },
             "ganons_soul_reward_count": {
-                "name": "Ganon's Soul Reward Count"
+                "name": "Ganon's Soul Reward Count",
+                "description": "Spiritual Stones and Medallions, in any mix, needed for Ganon's Soul with Ganon's Soul set to Trigger-Rewards."
             },
             "ganons_soul_token_count": {
-                "name": "Ganon's Soul Token Count"
+                "name": "Ganon's Soul Token Count",
+                "description": "Gold Skulltula Tokens needed for Ganon's Soul with Ganon's Soul set to Trigger-Tokens."
             },
             "ganons_soul_triforce_count": {
-                "name": "Ganon's Soul Triforce Piece Count"
+                "name": "Ganon's Soul Triforce Piece Count",
+                "description": "Triforce Pieces needed for Ganon's Soul with Ganon's Soul set to Trigger-Triforce Pieces."
             },
             "wincon": {
                 "name": "Win Condition"
@@ -1591,100 +1603,132 @@
                 "name": "Win Condition Token Count"
             },
             "rainbow_bridge_stone_count": {
-                "name": "Bridge Stone Count"
+                "name": "Bridge Stone Count",
+                "description": "Spiritual Stones needed for the Rainbow Bridge with Rainbow Bridge set to Stones."
             },
             "rainbow_bridge_medallion_count": {
-                "name": "Bridge Medallion Count"
+                "name": "Bridge Medallion Count",
+                "description": "Medallions needed for the Rainbow Bridge with Rainbow Bridge set to Medallions."
             },
             "rainbow_bridge_reward_count": {
-                "name": "Bridge Reward Count"
+                "name": "Bridge Reward Count",
+                "description": "Spiritual Stones and Medallions, in any mix, needed for the Rainbow Bridge with Rainbow Bridge set to Dungeon rewards."
             },
             "rainbow_bridge_dungeon_count": {
-                "name": "Bridge Dungeon Count"
+                "name": "Bridge Dungeon Count",
+                "description": "Dungeons to complete, by taking the blue warp after the boss, for the Rainbow Bridge with Rainbow Bridge set to Dungeons."
             },
             "rainbow_bridge_token_count": {
-                "name": "Bridge Token Count"
+                "name": "Bridge Token Count",
+                "description": "Gold Skulltula Tokens needed for the Rainbow Bridge with Rainbow Bridge set to Tokens."
             },
             "rainbow_bridge_triforce_count": {
-                "name": "Bridge Triforce Piece Count"
+                "name": "Bridge Triforce Piece Count",
+                "description": "Triforce Pieces needed for the Rainbow Bridge with Rainbow Bridge set to Triforce Pieces."
             },
             "mix_thieves_hideout_entrances": {
-                "name": "Mix Thieves' Hideout"
+                "name": "Mix Thieves' Hideout",
+                "description": "Thieves' Hideout entrances will be part of the mixed pool."
             },
             "keyrings_random_count": {
-                "name": "Keyring Dungeon Count"
+                "name": "Keyring Dungeon Count",
+                "description": "How many dungeons, chosen at random, get a keyring with Keyrings set to Count."
             },
             "keyrings_forest_temple": {
-                "name": "Forest Temple Keyring"
+                "name": "Forest Temple Keyring",
+                "description": "Whether Forest Temple gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_fire_temple": {
-                "name": "Fire Temple Keyring"
+                "name": "Fire Temple Keyring",
+                "description": "Whether Fire Temple gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_water_temple": {
-                "name": "Water Temple Keyring"
+                "name": "Water Temple Keyring",
+                "description": "Whether Water Temple gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_spirit_temple": {
-                "name": "Spirit Temple Keyring"
+                "name": "Spirit Temple Keyring",
+                "description": "Whether Spirit Temple gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_shadow_temple": {
-                "name": "Shadow Temple Keyring"
+                "name": "Shadow Temple Keyring",
+                "description": "Whether Shadow Temple gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_bottom_of_the_well": {
-                "name": "Bottom of the Well Keyring"
+                "name": "Bottom of the Well Keyring",
+                "description": "Whether Bottom of the Well gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_gtg": {
-                "name": "Gerudo Training Ground Keyring"
+                "name": "Gerudo Training Ground Keyring",
+                "description": "Whether Gerudo Training Ground gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_ganons_castle": {
-                "name": "Ganon's Castle Keyring"
+                "name": "Ganon's Castle Keyring",
+                "description": "Whether Ganon's Castle gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_gerudo_fortress": {
-                "name": "Gerudo Fortress Keyring"
+                "name": "Gerudo Fortress Keyring",
+                "description": "Whether Gerudo Fortress gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "keyrings_chest_game": {
-                "name": "Chest Minigame Keyring"
+                "name": "Chest Minigame Keyring",
+                "description": "Whether the Treasure Chest Game gets a keyring with Keyrings set to Selection. Random gives it a 50% chance."
             },
             "mq_dungeon_count": {
-                "name": "MQ Dungeon Count"
+                "name": "MQ Dungeon Count",
+                "description": "How many dungeons, chosen at random, are their Master Quest versions with MQ Dungeon Setting set to Set Number."
             },
             "mq_deku_tree": {
-                "name": "Deku Tree Quest"
+                "name": "Deku Tree Quest",
+                "description": "Which version of the Deku Tree the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_dodongos_cavern": {
-                "name": "Dodongo's Cavern Quest"
+                "name": "Dodongo's Cavern Quest",
+                "description": "Which version of Dodongo's Cavern the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_jabu_jabu": {
-                "name": "Jabu-Jabu's Belly Quest"
+                "name": "Jabu-Jabu's Belly Quest",
+                "description": "Which version of Jabu-Jabu's Belly the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_forest_temple": {
-                "name": "Forest Temple Quest"
+                "name": "Forest Temple Quest",
+                "description": "Which version of the Forest Temple the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_fire_temple": {
-                "name": "Fire Temple Quest"
+                "name": "Fire Temple Quest",
+                "description": "Which version of the Fire Temple the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_water_temple": {
-                "name": "Water Temple Quest"
+                "name": "Water Temple Quest",
+                "description": "Which version of the Water Temple the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_spirit_temple": {
-                "name": "Spirit Temple Quest"
+                "name": "Spirit Temple Quest",
+                "description": "Which version of the Spirit Temple the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_shadow_temple": {
-                "name": "Shadow Temple Quest"
+                "name": "Shadow Temple Quest",
+                "description": "Which version of the Shadow Temple the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_bottom_of_the_well": {
-                "name": "Bottom of the Well Quest"
+                "name": "Bottom of the Well Quest",
+                "description": "Which version of the Bottom of the Well the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_ice_cavern": {
-                "name": "Ice Cavern Quest"
+                "name": "Ice Cavern Quest",
+                "description": "Which version of the Ice Cavern the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_gtg": {
-                "name": "Gerudo Training Ground Quest"
+                "name": "Gerudo Training Ground Quest",
+                "description": "Which version of Gerudo Training Ground the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "mq_ganons_castle": {
-                "name": "Ganon's Castle Quest"
+                "name": "Ganon's Castle Quest",
+                "description": "Which version of Ganon's Castle the seed uses with Set Dungeon Quests on: Vanilla, Master Quest, or Random for a 50/50 roll."
             },
             "gbk_medallion_count": {
-                "name": "GBK Medallion Count"
+                "name": "GBK Medallion Count",
+                "description": "Medallions needed for Ganon's Boss Key with Ganon's Boss Key set to Trigger-Medallions."
             },
             "selected_starting_age": {
                 "name": "Selected Starting Age"

@@ -42,6 +42,7 @@ extern "C" {
 #include "soh/ModApi/ModDungeons/BossRegistry.h"
 #include "soh/ModApi/Labels/ModLabels.h"
 #include "soh/ModApi/Network/ModNetwork.h"
+#include "soh/ModApi/ModGamepad/ModGamepad.h"
 
 #ifdef _WIN32
 #define SOH_MOD_EXPORT __declspec(dllexport)
@@ -239,6 +240,10 @@ typedef struct {
     // The Lens of Truth stays on while any owner claims it; showsCircle false reveals across the whole screen.
     bool (*RequestLens)(const char* owner, bool showsCircle);
     void (*ReleaseLens)(const char* owner);
+    // The physical gamepads on a port, read past the controller mapper: SOH_GAMEPAD_* bits, SOHGamepadStick sticks.
+    bool (*IsGamepadConnected)(uint8_t port);
+    uint32_t (*GetGamepadButtons)(uint8_t port);
+    bool (*GetGamepadStick)(uint8_t port, uint8_t stick, float* x, float* y);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \

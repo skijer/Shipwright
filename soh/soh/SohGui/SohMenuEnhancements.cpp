@@ -212,9 +212,11 @@ static void DrawTitleWorldSetting(WidgetInfo& info) {
             selected = (int32_t)i;
         }
     }
-    if (UIWidgets::Combobox("Title Screen", &selected, names,
-                            UIWidgets::ComboboxOptions().Color(THEME_COLOR).Tooltip(
-                                "Which world's title screen shows. Last Played follows the last file you opened."))) {
+    if (UIWidgets::Combobox(
+            "Title Screen", &selected, names,
+            UIWidgets::ComboboxOptions()
+                .Color(THEME_COLOR)
+                .Tooltip("Which world's title screen shows. Last Played follows the last file you opened."))) {
         ModQuests_SetTitleChoice(choices[selected].key);
     }
 }
@@ -1918,14 +1920,17 @@ void SohMenu::AddMenuEnhancements() {
     });
     AddWidget(path, "Freeze Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Ice"))
+        .Options(CheckboxOptions().Tooltip("Freezes Link in a block of ice."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Burn Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Burn"))
+        .Options(CheckboxOptions().Tooltip("Sets Link on fire."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Shock Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Shock"))
+        .Options(CheckboxOptions().Tooltip("Electrocutes Link."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Tier 2 Traps:", WIDGET_TEXT).PreFunc([](WidgetInfo& info) {
@@ -1933,14 +1938,17 @@ void SohMenu::AddMenuEnhancements() {
     });
     AddWidget(path, "Knockback Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Knockback"))
+        .Options(CheckboxOptions().Tooltip("Knocks Link back."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Speed Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Speed"))
+        .Options(CheckboxOptions().Tooltip("Halves Link's speed for a few seconds."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Bomb Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Bomb"))
+        .Options(CheckboxOptions().Tooltip("Drops a lit bomb at Link's feet."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Tier 3 Traps:", WIDGET_TEXT).PreFunc([](WidgetInfo& info) {
@@ -1948,14 +1956,18 @@ void SohMenu::AddMenuEnhancements() {
     });
     AddWidget(path, "Void Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Void"))
+        .Options(CheckboxOptions().Tooltip("Voids Link out to the last entrance he came through."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Ammo Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Ammo"))
+        .Options(CheckboxOptions().Tooltip(
+            "Halves every ammo count: Deku Sticks, Deku Nuts, Seeds, Arrows, Bombs and Bombchus."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Death Traps", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ExtraTraps.Kill"))
+        .Options(CheckboxOptions().Tooltip("Drops Link's health to zero."))
         .PreFunc(
             [](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("ExtraTraps.Enabled"), 0) == 0; });
     AddWidget(path, "Teleport Traps", WIDGET_CVAR_COMBOBOX)

@@ -2,11 +2,14 @@
 
 #include <initializer_list>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 #include <spdlog/spdlog.h>
 
+#include "FleetGame.h"
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/randomizer/3drando/hints.hpp"
 #include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/Enhancements/randomizer/randomizerEnumStrings.h"
@@ -318,6 +321,18 @@ RandomizerHint FindStaticHint(const std::string& type, const std::string& checkN
     return RH_NONE;
 }
 
+std::unordered_map<RandomizerHint, std::string> sSeedHintKeys;
+
+// Fleet turns the places a shown hint names into Archipelago hints; outside Archipelago it ignores the call.
+void ReportShownHint(RandomizerHint hint) {
+    const auto key = sSeedHintKeys.find(hint);
+    const auto reveal =
+        reinterpret_cast<void (*)(const char*, const char*)>(FleetGame_GetHostFunction("RevealArchipelagoHint"));
+    if (key != sSeedHintKeys.end() && reveal != nullptr) {
+        reveal("oot", key->second.c_str());
+    }
+}
+
 std::vector<CustomMessage> ReadMessages(const nlohmann::json& hint) {
     std::vector<CustomMessage> messages;
     for (const nlohmann::json& text : hint.value("messages", nlohmann::json::array())) {
@@ -329,6 +344,12 @@ std::vector<CustomMessage> ReadMessages(const nlohmann::json& hint) {
 } // namespace
 
 void FleetHints_Apply(const nlohmann::json& seed) {
+    static bool isShownHintHooked = false;
+    if (!isShownHintHooked) {
+        GameInteractor::Instance->RegisterGameHook<GameInteractor::OnRandoHintRevealed>(ReportShownHint);
+        isShownHintHooked = true;
+    }
+    sSeedHintKeys.clear();
     const nlohmann::json hints = seed.value("hints", nlohmann::json());
     if (!hints.is_object()) {
         return;
@@ -344,6 +365,7 @@ void FleetHints_Apply(const nlohmann::json& seed) {
         const RandomizerHint staticHint = FindStaticHint(type, checkName);
         if (staticHint != RH_NONE) {
             ctx->AddHint(staticHint, Rando::Hint(staticHint, ReadMessages(hint)));
+            sSeedHintKeys[staticHint] = checkName;
             continue;
         }
         if (type == "static" || stones.empty()) {
@@ -353,6 +375,7 @@ void FleetHints_Apply(const nlohmann::json& seed) {
         const RandomizerHint stoneHint = Rando::StaticData::gossipStoneCheckToHint.at(stones.back());
         stones.pop_back();
         ctx->AddHint(stoneHint, Rando::Hint(stoneHint, ReadMessages(hint)));
+        sSeedHintKeys[stoneHint] = checkName;
     }
 }
 

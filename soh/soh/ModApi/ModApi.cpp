@@ -570,6 +570,9 @@ SOHModApi BuildTable() {
     api.RegisterPersistentHookByName = RegisterPersistentHookByName;
     api.RequestLens = Lens_Request;
     api.ReleaseLens = Lens_Release;
+    api.IsGamepadConnected = ModGamepad_IsConnected;
+    api.GetGamepadButtons = ModGamepad_GetButtons;
+    api.GetGamepadStick = ModGamepad_GetStick;
     return api;
 }
 

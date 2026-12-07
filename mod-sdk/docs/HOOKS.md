@@ -85,6 +85,21 @@ Vanilla Link stops reading those buttons (and the stick) while any owner blocks 
 pad in `play->state.input[0]`. A screen of your own also answers `VB_OPEN_PAUSE_MENU` with `false` so Start does
 not open the pause menu on top of it.
 
+`play->state.input[0]` is the N64 pad after the player's controller mapping. A mod with a control scheme of its
+own reads the physical gamepad instead:
+
+```c
+if (SOH_MOD_API_HAS(sApi, GetGamepadStick) && sApi->IsGamepadConnected(0)) {
+    uint32_t buttons = sApi->GetGamepadButtons(0); // SOH_GAMEPAD_A ... SOH_GAMEPAD_DPAD_RIGHT
+    float x, y;
+    sApi->GetGamepadStick(0, SOH_GAMEPAD_STICK_RIGHT, &x, &y); // -1..1, up and right positive
+}
+```
+
+Bits follow the Xbox layout whatever the gamepad; `LT`/`RT` turn on past the mapper's trigger threshold. Several
+gamepads on one port add their buttons together. Both reads return nothing while game input is blocked (unfocused
+window, menu navigation with the controller), like the game's own input; `IsGamepadConnected` does not.
+
 ### Hazards and countdown
 
 `RequestHazard(owner, priority, PLAYER_ENV_HAZARD_*, requiredTunic)` is the last word on what the environment

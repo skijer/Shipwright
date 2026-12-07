@@ -781,7 +781,12 @@ void SohMenu::AddMenuRandomizer() {
             "This might make boss souls more distinguishable from a distance, and can help with performance."));
     AddWidget(path, "Skip Get Item Animations", WIDGET_CVAR_COMBOBOX)
         .CVar(CVAR_RANDOMIZER_ENHANCEMENT("TimeSavers.SkipGetItemAnimation"))
-        .Options(ComboboxOptions().ComboMap(skipGetItemAnimationOptions).DefaultIndex(SGIA_JUNK));
+        .Options(ComboboxOptions()
+                     .ComboMap(skipGetItemAnimationOptions)
+                     .DefaultIndex(SGIA_JUNK)
+                     .Tooltip("Skips the animation of Link holding an item up after picking it up; the item floats "
+                              "above his head "
+                              "instead.\n\nJunk Items: only junk such as rupees and ammo.\nAll Items: every item."));
     AddWidget(path, "Item Scale: %.2f", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(CVAR_RANDOMIZER_ENHANCEMENT("TimeSavers.SkipGetItemAnimationScale"))
         .PreFunc([](WidgetInfo& info) {
