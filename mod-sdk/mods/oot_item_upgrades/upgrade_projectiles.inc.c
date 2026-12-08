@@ -353,6 +353,38 @@ static void ResetProjectiles(void) {
     sAxeAiming = false;
     Z64Aiming_Drop();
 }
+#define ULTRASHOT_BODY_RADIUS 30.0f
+#define ULTRASHOT_BODY_HEIGHT 30.0f
+
+// At twice the pull speed Link moves farther per frame than his wall-check sphere covers, so he tunnels through
+// thin walls. A ray along this frame's step shortens it to stop one body radius before the first wall.
+static void ClampPullToWalls(PlayState* play, Player* player) {
+    Vec3f* velocity = &player->actor.velocity;
+    float step = sqrtf(SQ(velocity->x) + SQ(velocity->y) + SQ(velocity->z));
+    if (step <= 0.0f) {
+        return;
+    }
+    float reach = step + ULTRASHOT_BODY_RADIUS;
+    Vec3f from = player->actor.world.pos;
+    from.y += ULTRASHOT_BODY_HEIGHT;
+    Vec3f to = { from.x + velocity->x / step * reach, from.y + velocity->y / step * reach,
+                 from.z + velocity->z / step * reach };
+    Vec3f hit;
+    CollisionPoly* poly;
+    s32 bgId;
+    if (!BgCheck_EntityLineTest1(&play->colCtx, &from, &to, &hit, &poly, true, true, true, true, &bgId)) {
+        return;
+    }
+    float allowed = MAX(Math_Vec3f_DistXYZ(&from, &hit) - ULTRASHOT_BODY_RADIUS, 0.0f);
+    if (allowed >= step) {
+        return;
+    }
+    float scale = allowed / step;
+    velocity->x *= scale;
+    velocity->y *= scale;
+    velocity->z *= scale;
+}
+
 static void UpdateActor(void* ref) {
     Actor* a = (Actor*)ref;
     if (!gPlayState)
@@ -392,6 +424,7 @@ static void UpdateActor(void* ref) {
             p->actor.velocity.x *= 2;
             p->actor.velocity.y *= 2;
             p->actor.velocity.z *= 2;
+            ClampPullToWalls(gPlayState, p);
         }
     }
     sHookFlying = flying;
