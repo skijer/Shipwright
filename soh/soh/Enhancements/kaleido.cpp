@@ -1,30 +1,28 @@
-#include "kaleido.h"
+#include <sstream>
 
-#include "objects/gameplay_keep/gameplay_keep.h"
 #include "ship/utils/StringHelper.h"
-#include "soh/Enhancements/randomizer/randomizerTypes.h"
+#include <libultraship/bridge/consolevariablebridge.h>
+
+#include "kaleido.h"
+#include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/ShipInit.hpp"
 #include "soh/ShipUtils.h"
+#include "soh/OTRGlobals.h"
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
+#include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
+#include "soh/ModApi/RandoItems/RandoItems.h"
 
 extern "C" {
+#include "objects/gameplay_keep/gameplay_keep.h"
 #include "z64.h"
 #include "functions.h"
 #include "macros.h"
 #include "variables.h"
-#include <textures/message_static/message_static.h>
 #include <textures/parameter_static/parameter_static.h>
-extern PlayState* gPlayState;
-}
-#include "soh/OTRGlobals.h"
-#include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh_assets.h"
 #include "textures/icon_item_static/icon_item_static.h"
-#include <libultraship/bridge/consolevariablebridge.h>
-#include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
-
-#include <sstream>
-
-extern "C" {
+extern PlayState* gPlayState;
 void KaleidoScope_MoveCursorToSpecialPos(PlayState* play, u16 specialPos);
 }
 
@@ -144,12 +142,11 @@ Kaleido::Kaleido() {
             gItemIconFishingPoleTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 },
             FlagType::FLAG_RANDOMIZER_INF, static_cast<int>(RAND_INF_FISHING_POLE_FOUND), "Fishing Pole"));
     }
-    if (ctx->GetOption(RSK_TRIFORCE_HUNT).IsNot(RO_TRIFORCE_HUNT_OFF)) {
+    if (ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_TOTAL).Get() > 0) {
         mEntries.push_back(std::make_shared<KaleidoEntryIconCountRequired>(
             gTriforcePieceTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 },
             reinterpret_cast<int*>(&gSaveContext.ship.quest.data.randomizer.triforcePiecesCollected),
-            ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_REQUIRED).Get() + 1,
-            ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_TOTAL).Get() + 1));
+            ctx->GetOption(RSK_WINCON_TRIFORCE_COUNT).Get(), ctx->GetOption(RSK_TRIFORCE_HUNT_PIECES_TOTAL).Get()));
     }
     if (ctx->GetOption(RSK_SKELETON_KEY)) {
         mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
@@ -158,6 +155,11 @@ Kaleido::Kaleido() {
     }
     if (ctx->GetOption(RSK_SHUFFLE_OCARINA_BUTTONS)) {
         mEntries.push_back(std::make_shared<KaleidoEntryOcarinaButtons>());
+    }
+    if (ctx->GetOption(RSK_SHUFFLE_SCARECROWS_SONG)) {
+        mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
+            gSongNoteTex, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 24, Color_RGBA8{ 40, 160, 40, 255 },
+            FlagType::FLAG_RANDOMIZER_INF, RAND_INF_HAS_SCARECROWS_SONG, "Scarecrow's Song"));
     }
     if (ctx->GetOption(RSK_SHUFFLE_BOSS_SOULS).IsNot(RO_BOSS_SOULS_OFF)) {
         static const char* bossSoulNames[] = {
@@ -170,7 +172,7 @@ Kaleido::Kaleido() {
                 FlagType::FLAG_RANDOMIZER_INF, i, bossSoulNames[i - RAND_INF_GOHMA_SOUL]));
         }
     }
-    if (ctx->GetOption(RSK_SHUFFLE_BOSS_SOULS).Is(RO_BOSS_SOULS_ON_PLUS_GANON)) {
+    if (ctx->GetOption(RSK_GANONS_SOUL).IsNot(RO_GANONS_SOUL_STARTWITH)) {
         mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
             gBossSoulTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 },
             FlagType::FLAG_RANDOMIZER_INF, RAND_INF_GANON_SOUL, "Ganon's Soul"));
@@ -216,6 +218,11 @@ Kaleido::Kaleido() {
         mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
             gMapChestIconTex, G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 8, Color_RGBA8{ 255, 255, 255, 255 },
             FlagType::FLAG_RANDOMIZER_INF, RAND_INF_CAN_OPEN_CHEST, "Open Chests"));
+        if (ctx->GetOption(RSK_SHUFFLE_OPEN_CHEST).Is(RO_OPEN_CHEST_PROGRESSIVE)) {
+            mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
+                gMapChestIconTex, G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 8, Color_RGBA8{ 255, 255, 255, 255 },
+                FlagType::FLAG_RANDOMIZER_INF, RAND_INF_CAN_OPEN_LARGE_CHEST, "Open Large Chests"));
+        }
     }
     if (ctx->GetOption(RSK_SHUFFLE_SWIM)) {
         mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
@@ -237,6 +244,23 @@ Kaleido::Kaleido() {
         mEntries.push_back(std::make_shared<KaleidoEntryIconFlag>(
             gRocsFeatherTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 },
             FlagType::FLAG_RANDOMIZER_INF, RAND_INF_OBTAINED_ROCS_FEATHER, "Roc's Feather"));
+    }
+    AddCustomItemEntries();
+}
+
+void Kaleido::AddCustomItemEntries() {
+    for (uint32_t index = 0; index < CustomItemRegistry_GetCount(); ++index) {
+        const SOHCustomItemDefinition* definition = CustomItemRegistry_GetAt(index);
+        if (definition == nullptr || (definition->presentationFlags & SOH_ITEM_LIST_AS_RANDO_COLLECTIBLE) == 0 ||
+            !RandoItems_IsPooled(definition->key)) {
+            continue;
+        }
+        const char* icon = CustomItemRegistry_ResolveTexture(definition->key, SOH_ITEM_ICON_INVENTORY);
+        if (icon == nullptr) {
+            continue;
+        }
+        const char* name = definition->displayName != nullptr ? definition->displayName : definition->key;
+        mEntries.push_back(std::make_shared<KaleidoEntryCustomItem>(definition->key, icon, name));
     }
 }
 
@@ -263,7 +287,7 @@ void Kaleido::Draw(PlayState* play) {
     // Invert the matrix to render vertices with positive going down
     Matrix_Scale(1.0f, -1.0f, 1.0f, MTXMODE_APPLY);
     if (((pauseCtx->unk_1E4 == 0) || (pauseCtx->unk_1E4 == 5) || (pauseCtx->unk_1E4 == 8)) &&
-        (pauseCtx->pageIndex == PAUSE_QUEST)) {
+        (pauseCtx->pageIndex == PAUSE_MAP)) {
         u16 buttonsToCheck = BTN_CLEFT | BTN_CRIGHT;
         if (CVarGetInteger(CVAR_SETTING("DPadOnPause"), 0)) {
             buttonsToCheck |= BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT;
@@ -274,8 +298,8 @@ void Kaleido::Draw(PlayState* play) {
                 if ((pauseCtx->stickRelY > 30) || CHECK_BTN_ALL(input->press.button, BTN_DUP)) {
                     if (mCursorPos > 0) {
                         mCursorPos--;
-                        Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
-                                               &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                        Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                     }
                     if (mCursorPos < mTopIndex) {
                         mTopIndex = mCursorPos;
@@ -283,8 +307,8 @@ void Kaleido::Draw(PlayState* play) {
                 } else if ((pauseCtx->stickRelY < -30) || CHECK_BTN_ALL(input->press.button, BTN_DDOWN)) {
                     if (mCursorPos < static_cast<int>(mEntries.size() - 1)) {
                         mCursorPos++;
-                        Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
-                                               &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                        Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                     }
                     if (mCursorPos >= mTopIndex + mNumVisible &&
                         mTopIndex + mNumVisible < static_cast<int>(mEntries.size())) {
@@ -296,8 +320,8 @@ void Kaleido::Draw(PlayState* play) {
                         if (mCursorPos < 0) {
                             mCursorPos = 0;
                         }
-                        Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
-                                               &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                        Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                     }
                     if (mCursorPos < mTopIndex) {
                         mTopIndex = mCursorPos;
@@ -306,10 +330,10 @@ void Kaleido::Draw(PlayState* play) {
                     if (mCursorPos < static_cast<int>(mEntries.size() - 1)) {
                         mCursorPos += mNumVisible;
                         if (mCursorPos > static_cast<int>(mEntries.size() - 1)) {
-                            mCursorPos = mEntries.size() - 1;
+                            mCursorPos = static_cast<int>(mEntries.size() - 1);
                         }
-                        Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
-                                               &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                        Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                     }
                     if (mCursorPos >= mTopIndex + mNumVisible &&
                         mTopIndex + mNumVisible < static_cast<int>(mEntries.size())) {
@@ -325,14 +349,14 @@ void Kaleido::Draw(PlayState* play) {
             } else if (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_LEFT) {
                 if ((pauseCtx->stickRelX > 30) || CHECK_BTN_ALL(input->press.button, BTN_DRIGHT)) {
                     pauseCtx->cursorSpecialPos = 0;
-                    Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
-                                           &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                    Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                 }
             } else if (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_RIGHT) {
                 if ((pauseCtx->stickRelX < -30) || CHECK_BTN_ALL(input->press.button, BTN_DLEFT)) {
                     pauseCtx->cursorSpecialPos = 0;
-                    Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
-                                           &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+                    Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                 }
             }
         } else if (pauseCtx->cursorSpecialPos != 0 && pauseCtx->state == 7) {
@@ -369,7 +393,7 @@ extern "C" void RandoKaleido_DrawMiscCollectibles(PlayState* play) {
 
 extern "C" void RandoKaleido_UpdateMiscCollectibles(int16_t inDungeonScene) {
     PauseContext* pauseCtx = &gPlayState->pauseCtx;
-    if (pauseCtx->randoQuestMode && pauseCtx->pageIndex == PAUSE_QUEST) {
+    if (pauseCtx->randoQuestMode && pauseCtx->pageIndex == PAUSE_MAP) {
         OTRGlobals::Instance->gRandoContext->GetKaleido()->Update(gPlayState);
     }
 }
@@ -380,6 +404,16 @@ KaleidoEntryIconFlag::KaleidoEntryIconFlag(const char* iconResourceName, int ico
     : KaleidoEntryIcon(iconResourceName, iconFormat, iconSize, iconWidth, iconHeight, iconColor, std::move(name)),
       mFlagType(flagType), mFlag(flag) {
     BuildVertices();
+}
+
+KaleidoEntryCustomItem::KaleidoEntryCustomItem(const char* key, const char* icon, std::string name)
+    : KaleidoEntryIcon(icon, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, Color_RGBA8{ 255, 255, 255, 255 }, std::move(name)),
+      mKey(key) {
+    BuildVertices();
+}
+
+void KaleidoEntryCustomItem::Update(PlayState* play) {
+    mAchieved = CustomItemRegistry_IsOwned(mKey.c_str());
 }
 
 void KaleidoEntryIconFlag::Update(PlayState* play) {
@@ -521,11 +555,11 @@ void KaleidoEntryOcarinaButtons::CalculateColors() {
 }
 
 void KaleidoEntryOcarinaButtons::Update(PlayState* play) {
-    mButtonCollected[0] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_A) > 0;
-    mButtonCollected[1] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_UP) > 0;
-    mButtonCollected[2] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_DOWN) > 0;
-    mButtonCollected[3] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_LEFT) > 0;
-    mButtonCollected[4] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_RIGHT) > 0;
+    mButtonCollected[0] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_A);
+    mButtonCollected[1] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_UP);
+    mButtonCollected[2] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_DOWN);
+    mButtonCollected[3] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_LEFT);
+    mButtonCollected[4] = GameInteractor::RawAction::CheckFlag(FLAG_RANDOMIZER_INF, RAND_INF_HAS_OCARINA_C_RIGHT);
     CalculateColors();
     mAchieved = false;
     for (size_t i = 0; i < mButtonCollected.size(); i++) {

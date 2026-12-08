@@ -1,5 +1,5 @@
-#ifndef KALEIDO_H
-#define KALEIDO_H
+#pragma once
+
 #include <z64.h>
 
 #ifdef __cplusplus
@@ -141,6 +141,15 @@ class KaleidoEntryIconCountRequired final : public KaleidoEntryIcon {
     void BuildText();
 };
 
+class KaleidoEntryCustomItem final : public KaleidoEntryIcon {
+  public:
+    KaleidoEntryCustomItem(const char* key, const char* icon, std::string name);
+    void Update(PlayState* play) override;
+
+  private:
+    std::string mKey;
+};
+
 class KaleidoEntryOcarinaButtons final : public KaleidoEntryIcon {
   public:
     KaleidoEntryOcarinaButtons();
@@ -161,6 +170,8 @@ class Kaleido {
     void Update(PlayState* play);
 
   private:
+    void AddCustomItemEntries();
+
     std::vector<std::shared_ptr<KaleidoEntry>> mEntries;
     std::vector<Gfx> mEntryDl;
     int mTopIndex = 0;
@@ -176,5 +187,3 @@ void RandoKaleido_UpdateMiscCollectibles(int16_t inDungeonScene);
 #ifdef __cplusplus
 }
 #endif
-
-#endif // KALEIDO_H
