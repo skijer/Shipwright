@@ -17,14 +17,14 @@ static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sR
 static const SOHModApi* sApi;
 
 typedef enum {
-    LANGUAGE_NONE,
-    LANGUAGE_DEKU,
-    LANGUAGE_KOKIRI,
-    LANGUAGE_GERUDO,
-    LANGUAGE_GORON,
-    LANGUAGE_ZORA,
-    LANGUAGE_HYLIAN,
-} Language;
+    SPOKEN_NONE,
+    SPOKEN_DEKU,
+    SPOKEN_KOKIRI,
+    SPOKEN_GERUDO,
+    SPOKEN_GORON,
+    SPOKEN_ZORA,
+    SPOKEN_HYLIAN,
+} SpokenLanguage;
 
 static bool IsFormActive(const char* key) {
     const char* form = sApi->GetActiveForm();
@@ -32,7 +32,7 @@ static bool IsFormActive(const char* key) {
 }
 
 // Mirrors the host's Shuffle Speak table: whoever it gates and is not listed here speaks Hylian.
-static Language GetLanguage(Actor* actor) {
+static SpokenLanguage GetLanguage(Actor* actor) {
     switch (actor->id) {
         case ACTOR_EN_DNS:
         case ACTOR_EN_DNT_JIJI:
@@ -41,55 +41,55 @@ static Language GetLanguage(Actor* actor) {
         case ACTOR_EN_KAKASI2:
         case ACTOR_EN_KAKASI3:
         case ACTOR_OBJ_DEKUJR:
-            return LANGUAGE_DEKU;
+            return SPOKEN_DEKU;
         case ACTOR_EN_KO:
         case ACTOR_EN_SA:
         case ACTOR_EN_MD:
         case ACTOR_EN_SKJ:
-            return LANGUAGE_KOKIRI;
+            return SPOKEN_KOKIRI;
         case ACTOR_EN_GE1:
         case ACTOR_EN_GE3:
         case ACTOR_EN_NB:
-            return LANGUAGE_GERUDO;
+            return SPOKEN_GERUDO;
         case ACTOR_EN_GO:
         case ACTOR_EN_GO2:
         case ACTOR_EN_GM:
         case ACTOR_EN_DU:
-            return LANGUAGE_GORON;
+            return SPOKEN_GORON;
         case ACTOR_EN_DIVING_GAME:
         case ACTOR_EN_KZ:
         case ACTOR_EN_RU1:
         case ACTOR_EN_RU2:
         case ACTOR_EN_ZO:
-            return LANGUAGE_ZORA;
+            return SPOKEN_ZORA;
         case ACTOR_EN_OSSAN:
             switch (actor->params) {
                 case OSSAN_TYPE_KOKIRI:
-                    return LANGUAGE_KOKIRI;
+                    return SPOKEN_KOKIRI;
                 case OSSAN_TYPE_GORON:
-                    return LANGUAGE_GORON;
+                    return SPOKEN_GORON;
                 case OSSAN_TYPE_ZORA:
-                    return LANGUAGE_ZORA;
+                    return SPOKEN_ZORA;
                 default:
-                    return LANGUAGE_HYLIAN;
+                    return SPOKEN_HYLIAN;
             }
         default:
-            return LANGUAGE_HYLIAN;
+            return SPOKEN_HYLIAN;
     }
 }
 
-static bool FormSpeaks(Language language) {
+static bool FormSpeaks(SpokenLanguage language) {
     switch (language) {
-        case LANGUAGE_DEKU:
-        case LANGUAGE_KOKIRI:
+        case SPOKEN_DEKU:
+        case SPOKEN_KOKIRI:
             return IsFormActive("nei.deku");
-        case LANGUAGE_GERUDO:
+        case SPOKEN_GERUDO:
             return IsFormActive("nei.gerudo");
-        case LANGUAGE_GORON:
+        case SPOKEN_GORON:
             return IsFormActive("nei.goron");
-        case LANGUAGE_ZORA:
+        case SPOKEN_ZORA:
             return IsFormActive("nei.zora");
-        case LANGUAGE_HYLIAN:
+        case SPOKEN_HYLIAN:
             return IsFormActive("nei.fierce_deity");
         default:
             return false;
