@@ -4,7 +4,7 @@ import re
 import zipfile
 from pathlib import Path
 
-PLATFORMS = ("windows_x64", "windows_x86", "linux_x64", "darwin")
+PLATFORMS = ("windows_x64", "windows_x86", "linux_x64", "darwin", "android_arm64")
 RESERVED_PREFIXES = ("bin/",)
 RESERVED_PATHS = ("manifest.json",)
 TEXTURE_SOURCE = re.compile(r"^(?P<resource>.+)\.(?P<format>[a-z0-9]+)\.png$")

@@ -1,6 +1,7 @@
 import argparse
 import json
 import re
+import struct
 import sys
 import tempfile
 import zipfile
@@ -27,6 +28,7 @@ WINDOWS_DANGEROUS_RUNTIME_IMPORTS = {
 WINDOWS_DANGEROUS_RUNTIME_PREFIXES = ("_execl", "_execv", "_wexecl", "_wexecv", "_spawn", "_wspawn", "__std_fs_",
                                       "?_Fiopen")
 POSIX_LIBRARIES = {
+    "android_arm64": {"libsoh.so", "libc.so", "libm.so", "libdl.so", "libc++_shared.so"},
     "linux_x64": {"libc.so.6", "libm.so.6", "libstdc++.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2",
                   "libsoh.so"},
     "darwin": {"/usr/lib/libSystem.B.dylib", "/usr/lib/libc++.1.dylib", "/usr/lib/libc++abi.dylib"},
@@ -85,7 +87,11 @@ def check_windows_imports(binary):
 def check_posix_imports(binary, platform):
     libraries = [getattr(library, "name", library) for library in binary.libraries]
     problems = [f"links {library}" for library in libraries if library not in POSIX_LIBRARIES[platform]]
-    for function in binary.imported_functions:
+    imports = binary.imported_functions
+    if platform == "android_arm64":
+        # Unresolved Android imports can be STT_NOTYPE, which imported_functions omits.
+        imports = [symbol for symbol in binary.dynamic_symbols if symbol.shndx == 0 and symbol.name]
+    for function in imports:
         name = function.name.split("@")[0]
         if platform == "darwin" and name.startswith("_"):
             name = name[1:]
@@ -96,7 +102,19 @@ def check_posix_imports(binary, platform):
 
 
 def check_binary(platform, data):
+    if platform == "android_arm64":
+        if (len(data) < 64 or data[:6] != b"\x7fELF\x02\x01" or
+                struct.unpack_from("<HH", data, 16) != (3, 183)):
+            return ["Android binary must be an ELF64 little-endian AArch64 shared object"]
     binary = parse_binary(data)
+    if platform == "android_arm64":
+        if binary.has_interpreter:
+            return ["Android mod must be a shared library, not an executable"]
+        # Every load segment must also fit Android devices with 16 KiB pages.
+        loads = [segment for segment in binary.segments if int(segment.type) == 1]
+        if not loads or any(segment.alignment < 16384 or
+                            (segment.virtual_address - segment.file_offset) % 16384 for segment in loads):
+            return ["Android mod load segments must support 16 KiB pages"]
     if platform.startswith("windows"):
         return check_windows_imports(binary)
     if platform in POSIX_LIBRARIES:
