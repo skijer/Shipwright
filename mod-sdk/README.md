@@ -95,3 +95,7 @@ With an empty list, existing custom item pool behavior is preserved. These optio
 trailing fields keep older descriptors compatible through `structSize`.
 
 This changes future generation only; regenerate an existing seed to change its pool.
+
+## Android ARM64
+
+See [Android native mod builds](docs/ANDROID.md) for the matching host SDK requirement, NDK build flags, binary checks and opt-in upstream signing.
