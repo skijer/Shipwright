@@ -6,7 +6,12 @@ if(NOT IS_DIRECTORY "${UNBOUND_SIGNED_MODS_DIR}")
     message(FATAL_ERROR "UNBOUND_SIGNED_MODS_DIR must name the submitted mods folder")
 endif()
 
-include("${UNBOUND_ROOT}/mod-sdk/cmake/UnboundModSdk.cmake")
+if(ANDROID)
+    # Android support comes from the trusted signing tools; compile against the requested release's headers.
+    include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UnboundModSdk.cmake")
+else()
+    include("${UNBOUND_ROOT}/mod-sdk/cmake/UnboundModSdk.cmake")
+endif()
 
 # Never add_subdirectory: a submitted mod must not run CMake code of its own while it is built for signing.
 file(GLOB children LIST_DIRECTORIES true "${UNBOUND_SIGNED_MODS_DIR}/*")

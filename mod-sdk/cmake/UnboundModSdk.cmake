@@ -11,7 +11,12 @@ set(UNBOUND_GAME_DIR "" CACHE PATH "Game folder; when set, every built mod is co
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-if(WIN32)
+if(ANDROID)
+    if(NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+        message(FATAL_ERROR "Android native mods currently target arm64-v8a")
+    endif()
+    set(UNBOUND_MOD_PLATFORM android_arm64)
+elseif(WIN32)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(UNBOUND_MOD_PLATFORM windows_x64)
     else()
@@ -53,8 +58,17 @@ if(NOT TARGET unbound_mod_sdk)
             $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>
         )
     endif()
-    if(WIN32)
-        # soh.lib also forwards libultraship's symbols, which live in libultraship.dll.
+    if(ANDROID)
+        set(UNBOUND_ANDROID_HOST_LIBRARY "" CACHE FILEPATH "Matching Android libsoh.so that exports the host API")
+        if(NOT EXISTS "${UNBOUND_ANDROID_HOST_LIBRARY}")
+            message(FATAL_ERROR "Set UNBOUND_ANDROID_HOST_LIBRARY to the matching Android libsoh.so")
+        endif()
+        add_library(unbound_android_host SHARED IMPORTED)
+        set_target_properties(unbound_android_host PROPERTIES IMPORTED_LOCATION "${UNBOUND_ANDROID_HOST_LIBRARY}")
+        target_link_libraries(unbound_mod_sdk INTERFACE unbound_android_host)
+        target_link_options(unbound_mod_sdk INTERFACE "LINKER:-z,max-page-size=16384")
+    elseif(WIN32)
+        # soh.lib also forwards libultraship symbols, which live in libultraship.dll.
         target_link_libraries(unbound_mod_sdk INTERFACE "${UNBOUND_IMPORT_LIBRARY}")
         target_compile_definitions(unbound_mod_sdk INTERFACE LUS_SHARED_LIBRARY)
     elseif(APPLE)
