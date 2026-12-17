@@ -13,9 +13,25 @@ import zipfile
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
+import android_port_sdk
 import check_mod_binary
 import extract_android_host
 import merge_mod_packages
+
+
+class PortSdkTests(unittest.TestCase):
+    def setUp(self):
+        self.config = {"upstream": "a" * 40, "commit": "b" * 40, "run": "123", "sha256": "c" * 64}
+
+    def test_pinned_sdk(self):
+        self.assertEqual(android_port_sdk.resolve(json.dumps(self.config), "a" * 40),
+                         {key: self.config[key] for key in ("commit", "run", "sha256")})
+
+    def test_reject_mismatched_or_malformed_pins(self):
+        for key, value in (("upstream", "d" * 40), ("commit", "main"), ("run", 123),
+                           ("run", "123\nother=value"), ("sha256", "abcd")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                android_port_sdk.resolve(json.dumps({**self.config, key: value}), "a" * 40)
 
 
 class AndroidHostTests(unittest.TestCase):

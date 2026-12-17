@@ -186,6 +186,23 @@ jobs:
         ref: ${{ needs.request.outputs.unbound_ref }}
         path: external/Unbound
         submodules: true
+    - name: Resolve the configured Android port SDK
+      if: matrix.platform == 'android_arm64' && vars.UNBOUND_ANDROID_PORT_SDK != ''
+      id: android_port
+      env:
+        PORT_SDK: ${{ vars.UNBOUND_ANDROID_PORT_SDK }}
+      shell: bash
+      run: |
+        python trusted/mod-sdk/tools/android_port_sdk.py "$(git -C external/Unbound rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+    - name: Checkout the matching Android port headers
+      if: steps.android_port.outputs.commit != ''
+      uses: actions/checkout@v6
+      with:
+        repository: linkzenic/Unbound-Ports
+        ref: ${{ steps.android_port.outputs.commit }}
+        path: external/android-port
+        submodules: true
+        persist-credentials: false
     - name: Checkout the submitted mods
       uses: actions/checkout@v6
       with:
@@ -237,14 +254,27 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         UNBOUND_REF: ${{ needs.request.outputs.unbound_ref }}
         SDK_RUN: ${{ needs.request.outputs.sdk_run }}
+        PORT_COMMIT: ${{ steps.android_port.outputs.commit }}
+        PORT_RUN: ${{ steps.android_port.outputs.run }}
+        PORT_DIGEST: ${{ steps.android_port.outputs.sha256 }}
       run: |
-        if [ -n "$SDK_RUN" ]; then
+        headers=external/Unbound
+        if [ -n "$PORT_COMMIT" ]; then
+          headers=external/android-port
+          test "$(git -C "$headers" rev-parse HEAD)" = "$PORT_COMMIT"
+          gh run download "$PORT_RUN" --repo linkzenic/Unbound-Ports --name unbound-mod-sdk-android --dir android-sdk
+          archives=(android-sdk/*.zip)
+          test "${#archives[@]}" -eq 1
+          actual=$(sha256sum < "${archives[0]}")
+          test "${actual%% *}" = "$PORT_DIGEST"
+        elif [ -n "$SDK_RUN" ]; then
           gh run download "$SDK_RUN" --repo "$GITHUB_REPOSITORY" --name unbound-mod-sdk-android --dir android-sdk
         else
           gh release download "$UNBOUND_REF" --repo "$GITHUB_REPOSITORY" --pattern '*Android-ModSdk.zip' --dir android-sdk
         fi
         python trusted/mod-sdk/tools/extract_android_host.py android-sdk/*.zip \
-          --expected-commit "$(git -C external/Unbound rev-parse HEAD)" --output external/android-host
+          --expected-commit "$(git -C "$headers" rev-parse HEAD)" --output external/android-host
+        echo "UNBOUND_HEADERS=$headers" >> "$GITHUB_ENV"
     - name: Build
       shell: bash
       env:
@@ -261,7 +291,7 @@ jobs:
                         -DUNBOUND_ANDROID_HOST_LIBRARY="$GITHUB_WORKSPACE/external/android-host/libsoh.so")
         fi
         cmake -S trusted/mod-sdk/ci/signing -B build -DCMAKE_BUILD_TYPE=Release "${ANDROID_ARGS[@]}" \
-              -DUNBOUND_ROOT="$GITHUB_WORKSPACE/external/Unbound" \
+              -DUNBOUND_ROOT="$GITHUB_WORKSPACE/${UNBOUND_HEADERS:-external/Unbound}" \
               -DUNBOUND_SIGNED_MODS_DIR="$GITHUB_WORKSPACE/submitted/$DIRECTORY" $IMPORT_LIBRARY
         cmake --build build --config Release --parallel
     - name: Upload packages

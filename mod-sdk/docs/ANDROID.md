@@ -29,3 +29,20 @@ Before enabling, the maintainer must supply a host SDK built from the exact `unb
 The workflow verifies the revision, ABI and hash and copies only the named library; it does not execute SDK code. Missing or mismatched SDKs fail the Android build rather than silently signing an incompatible package. Desktop submissions are unaffected while Android is disabled. Some mods will need Android-specific changes before enabling Android for all signing requests; an initial pilot should use compatible submissions.
 
 This PR provides the mod-building/publishing path. Producing a matching Android application and its SDK artifact remains a prerequisite, not an existing output of the desktop `generate-builds` workflow. An upstream-supported Android host and maintainer activation are required for NEI-Store Android availability.
+
+### Testing against a released Android port
+
+For a Linkzenic Android build, maintainers can set the repository variable
+`UNBOUND_ANDROID_PORT_SDK` to a JSON object. All four values are strings:
+
+- `upstream` is the full upstream commit selected by the signing request.
+- `commit` is the full source commit of the released Android host in `linkzenic/Unbound-Ports`.
+- `run` is that repository's Actions run ID containing the `unbound-mod-sdk-android` artifact.
+- `sha256` is the SHA-256 of the **inner SDK ZIP**, as printed by the SDK build.
+
+Set this variable before enabling `UNBOUND_ANDROID_MODS`. The Android job checks
+the requested upstream revision, downloads the pinned SDK, verifies its digest,
+and checks the host manifest against the port headers used to compile the mod.
+A mismatched revision or expired artifact fails the Android job. Clear the
+variable to use the same-repository SDK flow again. The Android enable switch
+applies to queued signing requests as usual, so coordinate the pilot with the queue.
