@@ -5,6 +5,8 @@
 #include <math.h>
 #include <stdio.h>
 
+#include <libultraship/bridge/consolevariablebridge.h>
+
 #include "soh_assets.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 

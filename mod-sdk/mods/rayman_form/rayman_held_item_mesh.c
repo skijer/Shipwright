@@ -1,5 +1,7 @@
 #include "rayman_held_item_mesh.h"
 
+#include <libultraship/bridge/resourcebridge.h>
+
 #include "soh/ResourceManagerHelpers.h"
 
 #define MAX_HAND_COMMANDS 1024

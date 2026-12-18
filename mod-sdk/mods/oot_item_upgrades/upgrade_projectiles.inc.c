@@ -341,8 +341,13 @@ static void ThrowAxe(Player* p, PlayState* play) {
     } else if (p->actionFunc == AxeAimAction)
         func_80839FFC(p, play);
 }
+#ifdef _WIN32
 __declspec(dllimport) void ArmsHook_Shoot(ArmsHook*, PlayState*);
 __declspec(dllimport) void ArmsHook_Wait(ArmsHook*, PlayState*);
+#else
+void ArmsHook_Shoot(ArmsHook*, PlayState*);
+void ArmsHook_Wait(ArmsHook*, PlayState*);
+#endif
 static Actor* sHookActor;
 static bool sHookFlying;
 static bool sHookReeling;

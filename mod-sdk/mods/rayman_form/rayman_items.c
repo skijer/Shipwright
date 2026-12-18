@@ -2,6 +2,8 @@
 
 #include <assert.h>
 
+#include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
+
 #include "rayman_body.h"
 #include "rayman_emblem.h"
 #include "rayman_parts.h"

@@ -3,6 +3,8 @@
 #include "mm_audio_sfx.h"
 #include "mm_sfx_synth.h"
 
+#include <cmath>
+
 namespace {
 
 // I/O ports of an MM SFX sequence channel (sfx.c:645-678).

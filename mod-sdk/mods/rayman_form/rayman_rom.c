@@ -3,6 +3,7 @@
 #include "rayman_audio.h"
 #include "rayman_music.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 
 #define RAYMAN_ROM_SIZE 0x2000000u
@@ -323,6 +324,14 @@ const uint8_t* RaymanRom_GetCutTable(void) {
     return sRom.cutTable;
 }
 
+static bool IsSameNameIgnoringCase(const char* left, const char* right) {
+    while (*left != '\0' && tolower((unsigned char)*left) == tolower((unsigned char)*right)) {
+        left++;
+        right++;
+    }
+    return tolower((unsigned char)*left) == tolower((unsigned char)*right);
+}
+
 int32_t RaymanRom_FindLevel(const char* name) {
     const uint32_t list = RaymanRom_Find(TYPE_LEVEL_LIST, RAYMAN_FIX);
     const uint16_t count = Rayman_ReadU16(sRom.data + LEVEL_COUNT_OFFSET);
@@ -331,7 +340,7 @@ int32_t RaymanRom_FindLevel(const char* name) {
         return -1;
     }
     for (uint16_t level = 0; level < count; level++) {
-        if (_stricmp((const char*)sRom.data + list + level * LEVEL_ENTRY_SIZE + 2, name) == 0) {
+        if (IsSameNameIgnoringCase((const char*)sRom.data + list + level * LEVEL_ENTRY_SIZE + 2, name)) {
             return level;
         }
     }
