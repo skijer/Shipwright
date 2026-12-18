@@ -9,6 +9,7 @@
 #include "macros.h"
 #include "variables.h"
 #include "soh/ModApi/ModApi.h"
+#include "deathlink.h"
 
 // Fleet's "ArchipelagoItems" service (src/archipelago/ApSession.h); Fleet owns the strings for the whole run.
 typedef struct {
@@ -118,6 +119,7 @@ SOH_MOD_EXPORT const SOHModRequirements* ModGetRequirements(void) {
 }
 
 SOH_MOD_EXPORT void ModInit(void) {
+    DeathLink_Register(sApi);
     const FleetArchipelagoItemsFn items = (FleetArchipelagoItemsFn)FleetGame_GetHostFunction("ArchipelagoItems");
     if (items == NULL) {
         return;
