@@ -80,7 +80,7 @@ jobs:
       with:
         max-size: "2G"
         evict-old-files: job
-        save: ${{ github.event_name == 'push' }}
+        save: ${{ github.event_name == 'workflow_dispatch' }}
         key: ${{ runner.os }}-otr-ccache-${{ github.ref }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-otr-ccache-${{ github.ref }}
@@ -124,7 +124,7 @@ jobs:
         install: binary
         max-size: "2G"
         evict-old-files: job
-        save: ${{ github.event_name == 'push' }}
+        save: ${{ github.event_name == 'workflow_dispatch' }}
         key: ${{ runner.os }}-14-ccache-${{ github.ref }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-14-ccache-${{ github.ref }}
@@ -188,7 +188,7 @@ jobs:
       with:
         max-size: "2G"
         evict-old-files: job
-        save: ${{ github.event_name == 'push' }}
+        save: ${{ github.event_name == 'workflow_dispatch' }}
         key: ${{ runner.os }}-ccache-${{ github.ref }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-ccache-${{ github.ref }}
@@ -276,7 +276,7 @@ jobs:
         name: soh-unbound-unsafe-linux
         path: soh-unbound-unsafe.appimage
     - name: Save Cache deps folder
-      if: ${{ github.event_name == 'push' }}
+      if: ${{ github.event_name == 'workflow_dispatch' }}
       uses: actions/cache/save@v5
       with:
         key: ${{ steps.restore-cache-deps.outputs.cache-primary-key }}
@@ -310,7 +310,7 @@ jobs:
       with:
         max-size: "2G"
         evict-old-files: job
-        save: ${{ github.event_name == 'push' }}
+        save: ${{ github.event_name == 'workflow_dispatch' }}
         key: ${{ runner.os }}-ccache-${{ matrix.policy }}-${{ github.ref }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-ccache-${{ matrix.policy }}-${{ github.ref }}
@@ -361,7 +361,7 @@ jobs:
         name: ${{ matrix.package }}
         path: ${{ matrix.package }}
     - name: Save Cache VCPKG folder
-      if: github.event_name == 'push' && matrix.policy == 'signed'
+      if: github.event_name == 'workflow_dispatch' && matrix.policy == 'signed'
       uses: actions/cache/save@v5
       with:
         key: ${{ steps.restore-cache-vcpkg.outputs.cache-primary-key }}
