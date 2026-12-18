@@ -4,7 +4,8 @@
     "version": "0.1.2",
     "description": "BETA, still in testing. Mario Mask: a transformation mask that turns Link into Mario. Needs your own Super Mario 64 (USA) ROM.",
     "permissions": [
-        "files"
+        "files",
+        "network"
     ],
     "display_name": "Mario Mask (Beta)",
     "vendored": [

@@ -1,5 +1,5 @@
 #include "wolf_effects.h"
-#include "overlays/effects/ovl_Effect_Ss_Hitmark/z_eff_ss_hitmark.h"
+#include "overlays/effects/ovl_Effect_Ss_HitMark/z_eff_ss_hitmark.h"
 
 #define SFX_SAND 1
 #define SFX_WATER_SHALLOW 4

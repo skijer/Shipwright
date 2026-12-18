@@ -12,7 +12,9 @@
 
 static const int32_t kTracedLimbs[] = { PLAYER_LIMB_R_HAND, PLAYER_LIMB_L_HAND, PLAYER_LIMB_R_FOOT, PLAYER_LIMB_L_FOOT };
 
+// Signed mods may not open files: trace output exists only in tester builds configured with RAYMAN_TRACE_FILES.
 static FILE* OpenTrace(void) {
+#ifdef RAYMAN_TRACE_FILES
     static FILE* sTrace;
     static bool sIsTried;
     const char* testerLog = getenv("RAYMAN_TESTER_LOG");
@@ -28,6 +30,9 @@ static FILE* OpenTrace(void) {
     snprintf(path, sizeof(path), "%s%s", testerLog, TRACE_SUFFIX);
     sTrace = fopen(path, "w");
     return sTrace;
+#else
+    return NULL;
+#endif
 }
 
 bool RaymanLimbTrace_IsOn(void) {

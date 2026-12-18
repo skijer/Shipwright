@@ -1195,6 +1195,7 @@ static void KeepEnemyBgmOffInCombat(bool* should, va_list args) {
 }
 
 static void OpenDump(void) {
+#ifdef RAYMAN_TRACE_FILES
     const char* path = getenv(DUMP_ENV);
 
     if (path == NULL || path[0] == '\0') {
@@ -1204,6 +1205,7 @@ static void OpenDump(void) {
     if (sDump != NULL) {
         WriteDumpHeader();
     }
+#endif
 }
 
 void RaymanMusic_Register(const SOHModApi* api) {
