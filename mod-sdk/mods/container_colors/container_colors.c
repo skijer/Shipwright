@@ -42,6 +42,9 @@ static const StyleTint sTints[] = {
     [CONTAINER_STYLE_SMALL_KEY] = { "Small Key", "gMods.ContainerColors.SmallKey", 0xBEBEC8 },
     [CONTAINER_STYLE_BOSS_KEY] = { "Boss Key", "gMods.ContainerColors.BossKey", 0x00C8FF },
     [CONTAINER_STYLE_TOKEN] = { "Skulltula Token", "gMods.ContainerColors.Token", 0xFFFABE },
+    [CONTAINER_STYLE_MASK] = { "Mask", "gMods.ContainerColors.Mask", 0xB43CDC },
+    [CONTAINER_STYLE_STRAY_FAIRY] = { "Stray Fairy", "gMods.ContainerColors.StrayFairy", 0xFF82DC },
+    [CONTAINER_STYLE_SOUL] = { "Soul", "gMods.ContainerColors.Soul", 0x8CF0B4 },
 };
 
 static const GoldLimb sGoldLimbs[] = {

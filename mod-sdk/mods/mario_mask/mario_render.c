@@ -21,6 +21,8 @@
 #define OPAQUE_ALPHA 255
 #define TEXEL_FRACTION_BITS 32.0f
 #define WING_VERTICES_MIN 2
+#define CLOTH_RED_MIN 50
+#define CLOTH_RED_DOMINANCE 3
 
 typedef struct MarioPass {
     Gfx** displayList;
@@ -28,6 +30,7 @@ typedef struct MarioPass {
     bool isMetal;
     bool isWingSplit;
     bool isWingOnly;
+    const Color_RGB8* clothColor;
 } MarioPass;
 
 typedef struct SceneLight {
@@ -75,6 +78,27 @@ static void SampleChrome(const float* normal, uint8_t* outColor) {
     outColor[2] = texel[2];
 }
 
+// The cap and shirt are SM64's pure red material; its baked red channel carries their shading.
+static bool IsClothRed(const uint8_t* color) {
+    return color[0] > CLOTH_RED_MIN && color[1] * CLOTH_RED_DOMINANCE < color[0] &&
+           color[2] * CLOTH_RED_DOMINANCE < color[0];
+}
+
+static void WriteBodyColor(uint8_t* outColor, const float* bakedColor, const Color_RGB8* clothColor) {
+    for (int32_t channel = 0; channel < 3; channel++) {
+        outColor[channel] = (uint8_t)(bakedColor[channel] * 255.0f);
+    }
+    if (clothColor == NULL || !IsClothRed(outColor)) {
+        return;
+    }
+
+    const uint32_t shade = outColor[0];
+
+    outColor[0] = (uint8_t)(clothColor->r * shade / 255);
+    outColor[1] = (uint8_t)(clothColor->g * shade / 255);
+    outColor[2] = (uint8_t)(clothColor->b * shade / 255);
+}
+
 static void WriteVertex(Vtx* vertex, const struct SM64MarioGeometryBuffers* geometry, uint32_t at, Vec3f offset,
                         const MarioPass* pass) {
     const float* position = &geometry->position[at * 3];
@@ -89,9 +113,7 @@ static void WriteVertex(Vtx* vertex, const struct SM64MarioGeometryBuffers* geom
     if (pass->isMetal) {
         SampleChrome(&geometry->normal[at * 3], vertex->v.cn);
     } else {
-        for (int32_t channel = 0; channel < 3; channel++) {
-            vertex->v.cn[channel] = (uint8_t)(geometry->color[at * 3 + channel] * 255.0f);
-        }
+        WriteBodyColor(vertex->v.cn, &geometry->color[at * 3], pass->clothColor);
     }
     vertex->v.cn[3] = pass->isWingOnly ? 0 : pass->alpha;
 }
@@ -200,7 +222,7 @@ static void SetupWingCutout(Gfx** displayList) {
 }
 
 static void DrawTriangles(PlayState* play, const struct SM64MarioGeometryBuffers* geometry, Vec3f offset,
-                          uint32_t marioFlags, Mtx* modelView, bool isSceneLit) {
+                          uint32_t marioFlags, Mtx* modelView, bool isSceneLit, const Color_RGB8* clothColor) {
     if (geometry->numTrianglesUsed == 0 || sAtlas == NULL) {
         return;
     }
@@ -211,7 +233,7 @@ static void DrawTriangles(PlayState* play, const struct SM64MarioGeometryBuffers
 
     MarioPass pass = { isTranslucent ? &POLY_XLU_DISP : &POLY_OPA_DISP, isTranslucent ? VANISH_ALPHA : OPAQUE_ALPHA,
                        (marioFlags & SM64_MARIO_METAL_CAP) != 0,
-                       !isTranslucent && (marioFlags & SM64_MARIO_WING_CAP) != 0, false };
+                       !isTranslucent && (marioFlags & SM64_MARIO_WING_CAP) != 0, false, clothColor };
 
     SetupMaterial(play, pass.displayList, isTranslucent, modelView, isSceneLit);
     EmitTriangles(play, geometry, offset, &pass);
@@ -225,8 +247,8 @@ static void DrawTriangles(PlayState* play, const struct SM64MarioGeometryBuffers
 }
 
 void MarioRender_DrawMesh(PlayState* play, const struct SM64MarioGeometryBuffers* geometry, Vec3f offset,
-                          uint32_t marioFlags) {
-    DrawTriangles(play, geometry, offset, marioFlags, (Mtx*)&MARIO_IDENTITY_MTX, true);
+                          uint32_t marioFlags, const Color_RGB8* clothColor) {
+    DrawTriangles(play, geometry, offset, marioFlags, (Mtx*)&MARIO_IDENTITY_MTX, true, clothColor);
 }
 
 void MarioRender_DrawMeshHere(PlayState* play, const struct SM64MarioGeometryBuffers* geometry, uint32_t marioFlags,
@@ -237,7 +259,7 @@ void MarioRender_DrawMeshHere(PlayState* play, const struct SM64MarioGeometryBuf
     Matrix_Scale(scale, scale, scale, MTXMODE_APPLY);
     modelView = MARIO_FINALIZE_MATRIX(play->state.gfxCtx);
     Matrix_Pop();
-    DrawTriangles(play, geometry, (Vec3f){ 0.0f, 0.0f, 0.0f }, marioFlags, modelView, false);
+    DrawTriangles(play, geometry, (Vec3f){ 0.0f, 0.0f, 0.0f }, marioFlags, modelView, false, NULL);
 }
 
 // SM64 (US) packs the cap boxes in the common0 bank, MIO0, loaded as segment 8; offsets are the decomp's.

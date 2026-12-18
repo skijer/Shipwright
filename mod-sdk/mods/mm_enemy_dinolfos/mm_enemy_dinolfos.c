@@ -1360,6 +1360,7 @@ static void RegisterDinolfos(void) {
                         "your %rsword%c!%w";
     dinolfos.soulKey = DINOLFOS_KEY;
     dinolfos.logicKill = Dinolfos_CanKillInLogic;
+    dinolfos.dropOnKill = 1;
     if (sApi->RegisterActor(&dinolfos) < 0) {
         sApi->Log("Could not register " DINOLFOS_KEY);
     }

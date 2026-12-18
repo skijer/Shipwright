@@ -8,6 +8,5 @@
 #define MARIO_FORM_KEY "mario_mask.mario"
 
 void MarioForm_Register(const SOHModApi* api);
-bool MarioForm_GetPeerColor(const SOHModApi* api, Player* player, Color_RGB8* color);
 
 #endif

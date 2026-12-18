@@ -971,6 +971,7 @@ static void RegisterSnapper(void) {
                        "then strike its belly.%w";
     snapper.soulKey = SNAPPER_KEY;
     snapper.logicKill = Snapper_CanKillInLogic;
+    snapper.dropOnKill = 1;
     if (sApi->RegisterActor(&snapper) < 0) {
         sApi->Log("Could not register " SNAPPER_KEY);
     }

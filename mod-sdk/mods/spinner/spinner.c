@@ -25,7 +25,9 @@
 #define SPINNER_HOMING_WINDUP_FRAMES 10
 #define SPINNER_HOMING_AIM_FRAMES 5
 #define SPINNER_HOMING_FLIGHT_FRAMES 30
-#define SPINNER_HOMING_ARC 120.0f
+#define SPINNER_HOMING_BACK_PITCH (-0x2800)
+#define SPINNER_HOMING_FORWARD_PITCH 0x2400
+#define SPINNER_HOMING_FLIGHT_PITCH 0x1000
 #define SPINNER_ATTACK_RADIUS 30
 #define SPINNER_COLLIDER_HEIGHT 16
 #define SPINNER_ATTACK_DAMAGE 2
@@ -37,6 +39,7 @@
 #define SPINNER_BAR_HEIGHT 3
 #define SPINNER_BAR_BELOW_FEET 6
 #define SPINNER_MODEL_SCALE 0.2f
+#define SPINNER_TIP_DEPTH (138.0f * SPINNER_MODEL_SCALE)
 #define SPINNER_GIVE_SCALE 0.3f
 #define SPINNER_PLAYER_GRAVITY -1.2f
 
@@ -103,8 +106,12 @@ static s16 sRideFrames = SPINNER_RIDE_FRAMES;
 static s16 sAngle;
 static f32 sSpeed;
 static Actor* sTarget;
+static u8 sTargetCategory;
+static s16 sHomingPitch;
+static Vec3f sHomingOffset;
 
 void Player_PlayVoiceSfx(Player* player, u16 sfxId);
+int Player_IsZTargeting(Player* player);
 s32 Player_UpperAction_ChangeHeldItem(Player* player, PlayState* play);
 void Player_ZeroSpeedXZ(Player* player);
 void Player_AnimPlayLoop(PlayState* play, Player* player, LinkAnimationHeader* anim);
@@ -156,7 +163,32 @@ static void RestoreIdleAnimation(Player* player, PlayState* play) {
     Player_AnimPlayLoop(play, player, Player_GetIdleAnim(player));
 }
 
+static void ClearHomingPose(Player* player) {
+    if (sHomingPitch == 0) {
+        return;
+    }
+    player->actor.world.pos.x -= sHomingOffset.x;
+    player->actor.world.pos.y -= sHomingOffset.y;
+    player->actor.world.pos.z -= sHomingOffset.z;
+    player->actor.shape.rot.x = 0;
+    sHomingPitch = 0;
+}
+
+static void PoseOverSpinnerTip(Player* player, s16 pitch) {
+    // The mesh's tip is 138 model units below Link's feet.
+    f32 lean = SPINNER_TIP_DEPTH * Math_SinS(pitch);
+    sHomingOffset.x = lean * Math_SinS(sAngle);
+    sHomingOffset.y = SPINNER_TIP_DEPTH * (Math_CosS(pitch) - 1.0f);
+    sHomingOffset.z = lean * Math_CosS(sAngle);
+    player->actor.world.pos.x += sHomingOffset.x;
+    player->actor.world.pos.y += sHomingOffset.y;
+    player->actor.world.pos.z += sHomingOffset.z;
+    player->yaw = player->actor.world.rot.y = player->actor.shape.rot.y = sAngle;
+    player->actor.shape.rot.x = sHomingPitch = pitch;
+}
+
 static void Dismount(Player* player, PlayState* play) {
+    ClearHomingPose(player);
     RestoreIdleAnimation(player, play);
     sPhase = SPINNER_IN_HAND;
     sTarget = NULL;
@@ -312,10 +344,10 @@ static void ShatterRollingBoulders(Player* player, PlayState* play) {
     }
 }
 
-static bool StrikeAround(Player* player, PlayState* play, u8 damage) {
-    sAttackCollider.dim.pos.x = (s16)player->actor.world.pos.x;
-    sAttackCollider.dim.pos.y = (s16)(player->actor.world.pos.y - 25.0f + SPINNER_HOVER_HEIGHT);
-    sAttackCollider.dim.pos.z = (s16)player->actor.world.pos.z;
+static bool StrikeAround(Player* player, PlayState* play, Vec3f* center, u8 damage) {
+    sAttackCollider.dim.pos.x = (s16)center->x;
+    sAttackCollider.dim.pos.y = (s16)(center->y - 25.0f + SPINNER_HOVER_HEIGHT);
+    sAttackCollider.dim.pos.z = (s16)center->z;
     sAttackCollider.info.toucher.damage = damage;
     sAttackCollider.base.atFlags |= AT_ON | AT_TYPE_PLAYER;
     if (sAttackCollider.base.atFlags & AT_HIT) {
@@ -334,8 +366,10 @@ static void Launch(Player* player) {
     sRideFrames = (s16)(SPINNER_RIDE_FRAMES_MIN + (SPINNER_RIDE_FRAMES - SPINNER_RIDE_FRAMES_MIN) * charge);
     sSpeed = SPINNER_SPEED_MIN + (SPINNER_SPEED_MAX - SPINNER_SPEED_MIN) * charge;
     player->actor.velocity.y = 6.0f;
-    if (player->focusActor != NULL) {
-        sTarget = player->focusActor;
+    Actor* focus = player->focusActor;
+    if (Player_IsZTargeting(player) && focus != NULL && focus->update != NULL && (focus->flags & ACTOR_FLAG_HOSTILE)) {
+        sTarget = focus;
+        sTargetCategory = focus->category;
         sAngle = Math_Vec3f_Yaw(&player->actor.world.pos, &sTarget->world.pos);
         sTimer = 0;
         sPhase = SPINNER_HOMING_WINDUP;
@@ -401,41 +435,17 @@ static void UpdateAttacking(Player* player, PlayState* play) {
     if ((play->gameplayFrames % 8) == 0) {
         PlaySfxAt(NA_SE_IT_SWORD_SWING, &player->actor.world.pos);
     }
-    StrikeAround(player, play, SPINNER_ATTACK_DAMAGE);
+    StrikeAround(player, play, &player->actor.world.pos, SPINNER_ATTACK_DAMAGE);
 }
 
-static void TrackTarget(Player* player) {
-    if (sTarget != NULL && sTarget->update != NULL) {
-        sAngle = Math_Vec3f_Yaw(&player->actor.world.pos, &sTarget->world.pos);
+static bool TrackTarget(Player* player, PlayState* play) {
+    for (Actor* actor = play->actorCtx.actorLists[sTargetCategory].head; actor != NULL; actor = actor->next) {
+        if (actor == sTarget && actor->update != NULL) {
+            sAngle = Math_Vec3f_Yaw(&player->actor.world.pos, &actor->world.pos);
+            return true;
+        }
     }
-}
-
-static void UpdateHomingWindup(Player* player, PlayState* play) {
-    HoverAboveFloor(player, 0.0f);
-    if ((play->gameplayFrames % 8) == 0) {
-        PlaySfxAt(NA_SE_IT_SHIELD_BOUND, &player->actor.world.pos);
-    }
-    if (++sTimer >= SPINNER_HOMING_WINDUP_FRAMES) {
-        sTimer = 0;
-        sPhase = SPINNER_HOMING_AIM;
-        PlaySfxAt(NA_SE_IT_SWORD_SWING_HARD, &player->actor.world.pos);
-    }
-}
-
-static void UpdateHomingAim(Player* player, PlayState* play) {
-    HoverAboveFloor(player, 0.0f);
-    TrackTarget(player);
-    if (++sTimer >= SPINNER_HOMING_AIM_FRAMES) {
-        sTimer = 0;
-        sSpeed = SPINNER_SPEED_HOMING;
-        sPhase = SPINNER_HOMING_LAUNCH;
-        PlaySfxAt(NA_SE_IT_HAMMER_SWING, &player->actor.world.pos);
-    }
-}
-
-static bool HasReachedTarget(Player* player) {
-    return sTarget != NULL && sTarget->update != NULL &&
-           Math_Vec3f_DistXYZ(&player->actor.world.pos, &sTarget->world.pos) < SPINNER_ATTACK_RADIUS;
+    return false;
 }
 
 static void StartRecoil(void) {
@@ -444,23 +454,77 @@ static void StartRecoil(void) {
     sPhase = SPINNER_RECOIL;
 }
 
-static void UpdateHomingLaunch(Player* player, PlayState* play) {
-    f32 progress = MIN(++sTimer / (f32)SPINNER_HOMING_FLIGHT_FRAMES, 1.0f);
-
-    HoverAboveFloor(player, Math_SinS((s16)(progress * 0x8000)) * SPINNER_HOMING_ARC);
-    PlaySpinPose(player, play, 3.0f);
-    TrackTarget(player);
-    MoveAlong(player, sAngle, sSpeed);
-    if (StrikeAround(player, play, SPINNER_HOMING_DAMAGE)) {
-        return;
-    }
-    if (HasReachedTarget(player)) {
-        SpawnFloorShockwave(sTarget, play);
-        PlaySfxAt(NA_SE_IT_HAMMER_HIT, &sTarget->world.pos);
+static void UpdateHomingWindup(Player* player, PlayState* play) {
+    if (!TrackTarget(player, play)) {
         StartRecoil();
         return;
     }
-    if (sTimer > SPINNER_HOMING_FLIGHT_FRAMES) {
+    f32 weight = Math_SinS((s16)(++sTimer * 0x4000 / SPINNER_HOMING_WINDUP_FRAMES));
+    HoverAboveFloor(player, (SPINNER_TIP_DEPTH - SPINNER_HOVER_HEIGHT + 2.0f) * weight);
+    PlaySpinPose(player, play, 1.0f);
+    PoseOverSpinnerTip(player, (s16)(SPINNER_HOMING_BACK_PITCH * weight));
+    if ((play->gameplayFrames % 8) == 0) {
+        PlaySfxAt(NA_SE_IT_SHIELD_BOUND, &player->actor.world.pos);
+    }
+    if (sTimer >= SPINNER_HOMING_WINDUP_FRAMES) {
+        sTimer = 0;
+        sPhase = SPINNER_HOMING_AIM;
+        PlaySfxAt(NA_SE_IT_SWORD_SWING_HARD, &player->actor.world.pos);
+    }
+}
+
+static void UpdateHomingAim(Player* player, PlayState* play) {
+    if (!TrackTarget(player, play)) {
+        StartRecoil();
+        return;
+    }
+    f32 weight = Math_SinS((s16)(++sTimer * 0x4000 / SPINNER_HOMING_AIM_FRAMES));
+    HoverAboveFloor(player, SPINNER_TIP_DEPTH - SPINNER_HOVER_HEIGHT + 2.0f);
+    PlaySpinPose(player, play, 2.0f);
+    PoseOverSpinnerTip(player, (s16)(SPINNER_HOMING_BACK_PITCH +
+                                   (SPINNER_HOMING_FORWARD_PITCH - SPINNER_HOMING_BACK_PITCH) * weight));
+    if (sTimer >= SPINNER_HOMING_AIM_FRAMES) {
+        sTimer = 0;
+        sSpeed = SPINNER_SPEED_HOMING;
+        sPhase = SPINNER_HOMING_LAUNCH;
+        PlaySfxAt(NA_SE_IT_HAMMER_SWING, &player->actor.world.pos);
+    }
+}
+
+static void UpdateHomingLaunch(Player* player, PlayState* play) {
+    if (!TrackTarget(player, play) || ++sTimer > SPINNER_HOMING_FLIGHT_FRAMES) {
+        StartRecoil();
+        return;
+    }
+    Vec3f tip = player->actor.world.pos;
+    tip.y -= SPINNER_TIP_DEPTH;
+    Vec3f goal = sTarget->world.pos;
+    goal.y += 8.0f;
+    f32 distance = Math_Vec3f_DistXYZ(&tip, &goal);
+    f32 step = distance > sSpeed ? sSpeed / distance : 1.0f;
+    Vec3f next = { tip.x + (goal.x - tip.x) * step, tip.y + (goal.y - tip.y) * step,
+                   tip.z + (goal.z - tip.z) * step };
+    CollisionPoly* poly = NULL;
+    s32 bgId;
+    Vec3f hit;
+    if (BgCheck_EntityLineTest1(&play->colCtx, &tip, &next, &hit, &poly, true, true, true, true, &bgId)) {
+        StartRecoil();
+        return;
+    }
+    player->actor.world.pos = next;
+    player->actor.world.pos.y += SPINNER_TIP_DEPTH;
+    player->actor.velocity.y = 0.0f;
+    player->actor.gravity = 0.0f;
+    PlaySpinPose(player, play, 3.0f);
+    f32 lean = MIN(sTimer / 8.0f, 1.0f);
+    PoseOverSpinnerTip(player, (s16)(SPINNER_HOMING_FORWARD_PITCH +
+                                   (SPINNER_HOMING_FLIGHT_PITCH - SPINNER_HOMING_FORWARD_PITCH) * lean));
+    if (StrikeAround(player, play, &next, SPINNER_HOMING_DAMAGE)) {
+        return;
+    }
+    if (distance <= sSpeed) {
+        SpawnFloorShockwave(sTarget, play);
+        PlaySfxAt(NA_SE_IT_HAMMER_HIT, &sTarget->world.pos);
         StartRecoil();
         return;
     }
@@ -494,6 +558,7 @@ static int32_t UpdateSpinnerInHand(Player* player, PlayState* play) {
     if (!IsRiding()) {
         return 0;
     }
+    ClearHomingPose(player);
     if (IsRideInterrupted(player) || WasDismountPressed(play)) {
         Dismount(player, play);
         return 1;
@@ -584,6 +649,8 @@ static void KeepRideButtons(Player* player, Input* input) {
 
 static void ForgetScene(int16_t sceneNum) {
     sIsMountPending = false;
+    sTarget = NULL;
+    sHomingPitch = 0;
     sPhase = SPINNER_STOWED;
 }
 
@@ -591,14 +658,21 @@ static void DrawSpinner(Actor* actor, PlayState* play) {
     Player* player = (Player*)actor;
 
     RemoteVisualState visual;
-    bool riding = player == GET_PLAYER(play) ? IsRiding() : ReadRemoteVisual(player, &visual);
+    bool local = player == GET_PLAYER(play);
+    bool riding = local ? IsRiding() : ReadRemoteVisual(player, &visual);
     if (!riding || (player->stateFlags2 & PLAYER_STATE2_DISABLE_DRAW)) {
         return;
     }
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Opa(play->state.gfxCtx);
     Matrix_Translate(player->actor.world.pos.x, player->actor.world.pos.y, player->actor.world.pos.z, MTXMODE_NEW);
-    Matrix_RotateY(BINANG_TO_RAD((s16)(play->gameplayFrames * 0x800)), MTXMODE_APPLY);
+    s16 pitch = local ? sHomingPitch : (s16)visual.values[0];
+    s16 yaw = local ? sAngle : (s16)visual.values[1];
+    if (pitch != 0) {
+        Matrix_RotateY(BINANG_TO_RAD(yaw), MTXMODE_APPLY);
+        Matrix_RotateX(BINANG_TO_RAD(pitch), MTXMODE_APPLY);
+    }
+    Matrix_RotateY(BINANG_TO_RAD((s16)(play->gameplayFrames * 0x800 - (pitch != 0 ? yaw : 0))), MTXMODE_APPLY);
     Matrix_Scale(SPINNER_MODEL_SCALE, SPINNER_MODEL_SCALE, SPINNER_MODEL_SCALE, MTXMODE_APPLY);
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sSpinnerDL);
@@ -637,7 +711,9 @@ static bool ReadRemoteVisual(Player* player, RemoteVisualState* visual) {
         sApi->GetNetPeerState(peerId, "nei.spinner.visual", visual, sizeof(*visual)) != sizeof(*visual)) {
         return false;
     }
-    if (visual->active != 1 || visual->adult > 1 || visual->scene != gPlayState->sceneNum || visual->flags[0] > 255 ||
+    if (visual->active != 1 || visual->adult > 1 || visual->scene != gPlayState->sceneNum ||
+        visual->values[0] < -32768.0f || visual->values[0] > 32767.0f ||
+        visual->values[1] < -32768.0f || visual->values[1] > 32767.0f ||
         (player->stateFlags2 & PLAYER_STATE2_DISABLE_DRAW)) {
         return false;
     }
@@ -661,7 +737,10 @@ static void PublishRemoteVisual(void) {
         visual.scene = play->sceneNum;
         visual.adult = LINK_IS_ADULT;
         visual.active = (IsRiding());
-        if (visual.active) {}
+        if (visual.active && sHomingPitch != 0) {
+            visual.values[0] = sHomingPitch;
+            visual.values[1] = sAngle;
+        }
         if (sRemoteVisualSent && (uint32_t)(play->gameplayFrames - sRemoteVisualFrame) < REMOTE_VISUAL_INTERVAL) {
             return;
         }

@@ -1639,6 +1639,7 @@ static void RegisterBioBaba(void) {
     bioBaba.soulModel.limbCount = HEAD_LIMB_MAX;
     bioBaba.soulModel.scale = 0.015f;
     bioBaba.logicKill = BioBaba_CanKillInLogic;
+    bioBaba.dropOnKill = 1;
     if (sApi->RegisterActor(&bioBaba) < 0) {
         sApi->Log("Could not register " BIO_BABA_KEY);
     }

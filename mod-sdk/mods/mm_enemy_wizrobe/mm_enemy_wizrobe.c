@@ -2201,6 +2201,7 @@ static void RegisterWizrobe(void) {
     wizrobe.soulModel.limbCount = WIZROBE_LIMB_MAX;
     wizrobe.soulModel.scale = 0.006f;
     wizrobe.logicKill = Wizrobe_CanKillInLogic;
+    wizrobe.dropOnKill = 1;
     sWizrobeActorId = sApi->RegisterActor(&wizrobe);
     if (sWizrobeActorId < 0) {
         sApi->Log("Could not register " WIZROBE_KEY);

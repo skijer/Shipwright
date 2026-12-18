@@ -827,6 +827,7 @@ static void RegisterChuchu(void) {
     chuchu.naviHint = "ChuChu&%cA jelly blob. Blunt blows bounce off it; use your %rsword%c!%w";
     chuchu.soulKey = CHUCHU_KEY;
     chuchu.logicKill = Chuchu_CanKillInLogic;
+    chuchu.dropOnKill = 1;
     if (sApi->RegisterActor(&chuchu) < 0) {
         sApi->Log("Could not register " CHUCHU_KEY);
     }

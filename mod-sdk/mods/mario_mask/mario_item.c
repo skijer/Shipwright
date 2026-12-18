@@ -54,7 +54,7 @@ void MarioItem_Register(const SOHModApi* api) {
     Z64Items_SetButtons(&mask, SOH_CUSTOM_ITEM_C_BUTTON | SOH_CUSTOM_ITEM_DPAD);
     mask.flags |= SOH_CUSTOM_ITEM_INSTANT | SOH_CUSTOM_ITEM_WEARABLE;
     Z64Items_SetPlacement(&mask, MARIO_MASK_PAGE, MARIO_MASK_SLOT, 0);
-    Z64Items_SetTextbox(&mask, "You got the %rMario Mask%w! A red cap&from another world.^"
+    Z64Items_SetTextbox(&mask, "You got the %rMario Mask%w!&A red cap from another world.^"
                                "Wear it with %y\xA1%w to become Mario,&who jumps, punches and dives.");
     Z64Items_SetPauseText(&mask, "%rMario Mask&%wPress %y\xA1%w to become Mario.&Press it again to be yourself.");
     mask.getItemEntry.drawFunc = DrawMaskGetItem;

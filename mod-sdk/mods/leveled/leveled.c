@@ -1454,11 +1454,17 @@ static s32 FormatEnemyInfo(const LeveledEnemy* enemy, char* text, size_t capacit
     return MIN(length, (s32)capacity - 1);
 }
 
-static void LoadMessageIntoFont(PlayState* play, u16 textId) {
+// Custom enemies' Navi texts are not in the message table: Message_FindMessage leaves a null offset for them,
+// and their mod loads them only after this hook.
+static bool LoadMessageIntoFont(PlayState* play, u16 textId) {
     Font* font = &play->msgCtx.font;
     Message_FindMessage(play, textId);
+    if (font->msgOffset == 0) {
+        return false;
+    }
     font->msgLength = MIN(font->msgLength, sizeof(font->msgBuf));
     memcpy(font->msgBuf, (const char*)font->msgOffset, font->msgLength);
+    return true;
 }
 
 static void AppendEnemyInfo(uint16_t* textId, bool* loadFromMessageTable) {
@@ -1474,8 +1480,8 @@ static void AppendEnemyInfo(uint16_t* textId, bool* loadFromMessageTable) {
         return;
     }
     Font* font = &play->msgCtx.font;
-    if (*loadFromMessageTable) {
-        LoadMessageIntoFont(play, *textId);
+    if (*loadFromMessageTable && !LoadMessageIntoFont(play, *textId)) {
+        return;
     }
     char* newline = memchr(font->msgBuf, MESSAGE_NEWLINE, font->msgLength);
     if (newline == NULL || font->msgLength + suffixLength > sizeof(font->msgBuf)) {

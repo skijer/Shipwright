@@ -690,6 +690,7 @@ static void RegisterDragonfly(void) {
     dragonfly.soulModel.limbCount = DRAGONFLY_LIMB_MAX;
     dragonfly.soulModel.scale = 0.01f;
     dragonfly.logicKill = Dragonfly_CanKillInLogic;
+    dragonfly.dropOnKill = 1;
     if (sApi->RegisterActor(&dragonfly) < 0) {
         sApi->Log("Could not register " DRAGONFLY_KEY);
     }

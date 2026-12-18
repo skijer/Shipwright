@@ -8,7 +8,9 @@
 #include "mario_form.h"
 #include "mario_item.h"
 #include "mario_menu.h"
+#include "mario_net.h"
 #include "mario_page.h"
+#include "mario_particles.h"
 #include "mario_powers.h"
 #include "mario_rando.h"
 #include "mario_rom.h"
@@ -16,7 +18,7 @@
 #define MARIO_BETA_CVAR "gMods.MarioMask.BetaNoticeVersion"
 #define MARIO_BETA_VERSION 1
 
-static const char* const sRequiredHooks[] = { "OnGameFrameUpdate" };
+static const char* const sRequiredHooks[] = { "OnGameFrameUpdate", "OnActorPlaySfx" };
 static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sRequiredHooks,
                                                   ARRAY_COUNT(sRequiredHooks) };
 static const SOHModApi* sApi;
@@ -67,6 +69,7 @@ static void UpdateFrame(void) {
     FinishSetupOnFirstFrame();
     FollowMarioModeSwitch();
     MarioPowers_GrantWithMask();
+    MarioParticles_EnsureActor(gPlayState);
 }
 
 SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
@@ -87,6 +90,8 @@ SOH_MOD_EXPORT void ModInit(void) {
     MarioConfig_RegisterMenu(sApi);
     MarioRom_RegisterMenu(sApi);
     MarioBody_Register(sApi);
+    MarioNet_Register(sApi);
+    MarioParticles_Register(sApi);
     MarioButtons_Register(sApi);
     MarioItem_Register(sApi);
     MarioPage_Register(sApi);

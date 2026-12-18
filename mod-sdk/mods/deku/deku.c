@@ -89,9 +89,7 @@
 #define MM_DEKU_BUBBLE_SHOT_LEVEL_FLAGGED (MM_DEKU_BUBBLE_SHOT_LEVEL - MM_SFX_FLAG)
 typedef bool (*MmSfxPlayFunc)(uint16_t sfxId, Vec3f* pos);
 typedef void (*MmSfxStopFunc)(uint16_t sfxId);
-#define MM_OCARINA_NOTE_SERVICE "mm.ocarina.note"
 #define MM_OCARINA_INSTRUMENT_DEKU_PIPES 9
-typedef bool (*MmOcarinaNoteFunc)(uint8_t instrumentId, uint8_t pitch, f32* bendFreq);
 #define OCARINA_NOTE_NONE 0xFF
 #define PIPE_PIECE_COUNT 5
 // LinkAnimation advances R_UPDATE_RATE * 0.5 clip frames per update, and the rate is always 3.
@@ -1758,9 +1756,6 @@ static f32 sPipeScale[PIPE_PIECE_COUNT] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 static bool sIsOcarinaOut;
 static bool sWasNoteStruck;
 static u8 sLastNote = OCARINA_NOTE_NONE;
-// Written on the game thread; the note hook runs on the audio thread and only reads it.
-static MmOcarinaNoteFunc sPipesVoice;
-static f32 sPipesBend = 1.0f;
 
 static void BlendPipeKeys(const PipeKey* keys, s32 count, f32 frame, Vec3f* scale) {
     s32 next = 1;
@@ -1787,54 +1782,22 @@ static bool IsPlayingOcarinaClip(Player* player, const char* name) {
     return anim != NULL && ResourceMgr_OTRSigCheck((char*)anim) && strstr(anim, name) != NULL;
 }
 
-static MmOcarinaNoteFunc FindPipesVoice(void) {
-    if (!SOH_MOD_API_HAS(sApi, FindService)) {
-        return NULL;
-    }
-    return (MmOcarinaNoteFunc)sApi->FindService(MM_OCARINA_NOTE_SERVICE);
-}
-
-// The hook runs right after Ocarina triggered its own voice, so stopping that here always lands.
-static void VoicePipes(uint8_t note, float bendFreq) {
-    MmOcarinaNoteFunc voice = sPipesVoice;
-
-    if (voice == NULL) {
-        return;
-    }
-    sPipesBend = bendFreq;
-    if (note != OCARINA_NOTE_NONE) {
-        Audio_StopSfxById(NA_SE_OC_OCARINA);
-    }
-    if (note != sLastNote) {
-        voice(MM_OCARINA_INSTRUMENT_DEKU_PIPES, note, &sPipesBend);
-    }
-}
-
+// The game sings the notes in the pipes' voice (the form's songVoice): only the pose follows here.
 static void NoteStruck(uint8_t note, float modulator, int8_t bend) {
+    (void)modulator;
     (void)bend;
     if (note != OCARINA_NOTE_NONE && note != sLastNote) {
         sWasNoteStruck = true;
     }
-    VoicePipes(note, modulator);
     sLastNote = note;
 }
 
-// The game mutes the replay under the song's jingle and a teacher plays in their own voice: only the pose follows.
 static void PlaybackNoteStruck(uint8_t note, float modulator) {
     (void)modulator;
     if (note != OCARINA_NOTE_NONE && note != sLastNote) {
         sWasNoteStruck = true;
     }
     sLastNote = note;
-}
-
-static void SilencePipes(void) {
-    MmOcarinaNoteFunc voice = sPipesVoice;
-
-    sPipesVoice = NULL;
-    if (voice != NULL) {
-        voice(MM_OCARINA_INSTRUMENT_DEKU_PIPES, OCARINA_NOTE_NONE, &sPipesBend);
-    }
 }
 
 static void ChangePipesClip(PlayState* play, Player* player, LinkAnimationHeader* anim, f32 speed, u8 mode, f32 morph) {
@@ -1912,13 +1875,7 @@ static void UpdatePipes(PlayState* play, Player* player) {
     }
     if (!sIsOcarinaOut) {
         sPipesPhase = PIPES_IDLE;
-        if (sPipesVoice != NULL) {
-            SilencePipes();
-        }
         return;
-    }
-    if (sPipesVoice == NULL) {
-        sPipesVoice = FindPipesVoice();
     }
     if (sPipesRaiseAnim == NULL || sPipesPlayAnim == NULL || SwapOcarinaClip(play, player)) {
         return;
@@ -2009,7 +1966,6 @@ static void ExitDeku(PlayState* play, Player* player) {
     StopMmSfx(MM_DEKU_BUBBLE_SHOT_LEVEL_FLAGGED);
     StopMmSfx(MM_DEKU_FLOWER_ROLL);
     StopSpinTrail(play);
-    SilencePipes();
     sPipesPhase = PIPES_IDLE;
     sIsOcarinaOut = false;
     ResetState(player);

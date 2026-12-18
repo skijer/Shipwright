@@ -617,6 +617,7 @@ static void RegisterBoe(void) {
     boe.naviHint = "Boe&%cA ball of soot that pounces from the dark. One hit puffs it away!%w";
     boe.soulKey = BOE_KEY;
     boe.logicKill = Boe_CanKillInLogic;
+    boe.dropOnKill = 1;
     if (sApi->RegisterActor(&boe) < 0) {
         sApi->Log("Could not register " BOE_KEY);
     }

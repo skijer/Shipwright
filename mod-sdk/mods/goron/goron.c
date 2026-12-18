@@ -107,9 +107,7 @@
 typedef bool (*MmSfxPlayFunc)(uint16_t sfxId, Vec3f* pos);
 typedef void (*MmSfxStopFunc)(uint16_t sfxId);
 typedef bool (*MmSfxPlayScaledFunc)(uint16_t sfxId, Vec3f* pos, f32* freqScale, f32* volume);
-#define MM_OCARINA_NOTE_SERVICE "mm.ocarina.note"
 #define MM_OCARINA_INSTRUMENT_GORON_DRUMS 7
-typedef bool (*MmOcarinaNoteFunc)(uint8_t instrumentId, uint8_t pitch, f32* bendFreq);
 
 #define OBJ_GORON "__OTR__objects/object_link_goron/"
 static const ALIGN_ASSET(2) char sIconTex[] = "__OTR__textures/icon_item_static/gItemIconMaskGoronTex";
@@ -310,9 +308,6 @@ static Vec3f sDrumScale = { 1.0f, 1.0f, 1.0f };
 static bool sIsOcarinaOut;
 static bool sWasNoteStruck;
 static u8 sLastNote = OCARINA_NOTE_NONE;
-// Written on the game thread; the note hook runs on the audio thread and only reads it.
-static MmOcarinaNoteFunc sDrumVoice;
-static f32 sDrumBend = 1.0f;
 
 static u8 sScaledDamage;
 
@@ -1486,54 +1481,22 @@ static bool IsPlayingOcarinaClip(Player* player, const char* name) {
     return anim != NULL && ResourceMgr_OTRSigCheck((char*)anim) && strstr(anim, name) != NULL;
 }
 
-static MmOcarinaNoteFunc FindDrumVoice(void) {
-    if (!SOH_MOD_API_HAS(sApi, FindService)) {
-        return NULL;
-    }
-    return (MmOcarinaNoteFunc)sApi->FindService(MM_OCARINA_NOTE_SERVICE);
-}
-
-// The hook runs right after Ocarina triggered its own voice, so stopping that here always lands.
-static void VoiceDrum(uint8_t note, float bendFreq) {
-    MmOcarinaNoteFunc voice = sDrumVoice;
-
-    if (voice == NULL) {
-        return;
-    }
-    sDrumBend = bendFreq;
-    if (note != OCARINA_NOTE_NONE) {
-        Audio_StopSfxById(NA_SE_OC_OCARINA);
-    }
-    if (note != sLastNote) {
-        voice(MM_OCARINA_INSTRUMENT_GORON_DRUMS, note, &sDrumBend);
-    }
-}
-
+// The game sings the notes in the drums' voice (the form's songVoice): only the pose follows here.
 static void NoteStruck(uint8_t note, float modulator, int8_t bend) {
+    (void)modulator;
     (void)bend;
     if (note != OCARINA_NOTE_NONE && note != sLastNote) {
         sWasNoteStruck = true;
     }
-    VoiceDrum(note, modulator);
     sLastNote = note;
 }
 
-// The game mutes the replay under the song's jingle and a teacher plays in their own voice: only the pose follows.
 static void PlaybackNoteStruck(uint8_t note, float modulator) {
     (void)modulator;
     if (note != OCARINA_NOTE_NONE && note != sLastNote) {
         sWasNoteStruck = true;
     }
     sLastNote = note;
-}
-
-static void SilenceDrum(void) {
-    MmOcarinaNoteFunc voice = sDrumVoice;
-
-    sDrumVoice = NULL;
-    if (voice != NULL) {
-        voice(MM_OCARINA_INSTRUMENT_GORON_DRUMS, OCARINA_NOTE_NONE, &sDrumBend);
-    }
 }
 
 static void ChangeDrumClip(PlayState* play, Player* player, s32 slot, f32 speed, u8 mode, f32 morph) {
@@ -1685,13 +1648,7 @@ static void UpdateDrum(PlayState* play, Player* player) {
     }
     if (!sIsOcarinaOut) {
         sDrumPhase = DRUM_IDLE;
-        if (sDrumVoice != NULL) {
-            SilenceDrum();
-        }
         return;
-    }
-    if (sDrumVoice == NULL) {
-        sDrumVoice = FindDrumVoice();
     }
     if (sAnims[ANIM_DRUM_RAISE] == NULL || sAnims[ANIM_DRUM_PLAY] == NULL || sAnims[ANIM_DRUM_WAIT] == NULL ||
         SwapOcarinaClip(play, player)) {
@@ -1875,7 +1832,6 @@ static void ExitGoron(PlayState* play, Player* player) {
     bool wasBusy = IsGoronBusy(player) && sMove != GORON_MOVE_SINK;
 
     sApi->ReleaseHazard(GORON_HAZARD_OWNER);
-    SilenceDrum();
     ResetState(player);
     Player_SetBootData(play, player);
     if (wasBusy) {

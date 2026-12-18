@@ -1849,6 +1849,7 @@ static void RegisterPirate(void) {
     // Pirates are MM's Gerudo Fighters: they share OoT's soul, which Fleet pairs with MM's Soul of Pirates.
     pirate.soulKey = "oot.gerudo_fighter";
     pirate.logicKill = Pirate_CanKillInLogic;
+    pirate.dropOnKill = 1;
     if (sApi->RegisterActor(&pirate) < 0) {
         sApi->Log("Could not register " PIRATE_KEY);
     }

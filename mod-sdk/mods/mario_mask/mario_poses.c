@@ -22,25 +22,14 @@
 // SM64 advances a walk by speed / 4 per tick: in game units per game frame that is the distance times the scale / 4.
 #define STRIDE_FRAMES_PER_UNIT (MARIO_WORLD_SCALE / 4.0f)
 
-typedef struct PoseState {
-    const void* linkAnimation;
-    const MarioPose* pose;
-    int16_t marioAnimation;
-    float frame;
-    Vec3f lastPosition;
-    bool hasLastPosition;
-} PoseState;
-
-static PoseState sState;
-
 // Indexed by Link's eye texture: open, half, closed, left, right, wide, down, wincing.
 static const int8_t kMarioEyesForLink[LINK_EYES_COUNT] = {
     MARIO_EYES_OPEN,      MARIO_EYES_HALF_CLOSED, MARIO_EYES_CLOSED,    MARIO_EYES_LOOK_LEFT,
     MARIO_EYES_LOOK_RIGHT, MARIO_EYES_OPEN,       MARIO_EYES_LOOK_DOWN, MARIO_EYES_CLOSED,
 };
 
-void MarioPoses_Reset(void) {
-    sState = (PoseState){ 0 };
+void MarioPoses_Reset(MarioPoseState* state) {
+    *state = (MarioPoseState){ 0 };
 }
 
 // Both hosts keep Link's animation as its resource path, so its file name is the same key in either game.
@@ -70,18 +59,18 @@ static int8_t GetMarioEyes(Player* player) {
     return kMarioEyesForLink[linkEyes];
 }
 
-static float MeasureStride(Player* player) {
+static float MeasureStride(MarioPoseState* state, Player* player) {
     const Vec3f* position = &player->actor.world.pos;
     float distance = 0.0f;
 
-    if (sState.hasLastPosition) {
-        const float deltaX = position->x - sState.lastPosition.x;
-        const float deltaZ = position->z - sState.lastPosition.z;
+    if (state->hasLastPosition) {
+        const float deltaX = position->x - state->lastPosition.x;
+        const float deltaZ = position->z - state->lastPosition.z;
 
         distance = sqrtf(deltaX * deltaX + deltaZ * deltaZ);
     }
-    sState.lastPosition = *position;
-    sState.hasLastPosition = true;
+    state->lastPosition = *position;
+    state->hasLastPosition = true;
     return distance;
 }
 
@@ -113,7 +102,8 @@ static float GetLinkProgress(Player* player) {
     return fminf(fmaxf(player->skelAnime.curFrame / lastFrame, 0.0f), 1.0f);
 }
 
-static int16_t AdvanceFrame(Player* player, const MarioPose* pose, int16_t frameCount, float stride) {
+static int16_t AdvanceFrame(MarioPoseState* state, Player* player, const MarioPose* pose, int16_t frameCount,
+                            float stride) {
     const int16_t first = pose->firstFrame;
     const int16_t last = (pose->lastFrame > 0 && pose->lastFrame < frameCount) ? pose->lastFrame : frameCount - 1;
     const float length = (float)(last - first);
@@ -122,17 +112,26 @@ static int16_t AdvanceFrame(Player* player, const MarioPose* pose, int16_t frame
         case MARIO_POSE_FOLLOW_LINK:
             return first + (int16_t)(GetLinkProgress(player) * length);
         case MARIO_POSE_ONCE:
-            sState.frame = fminf(sState.frame + GetOwnSpeedStep(), length);
-            return first + (int16_t)sState.frame;
+            state->frame = fminf(state->frame + GetOwnSpeedStep(), length);
+            return first + (int16_t)state->frame;
         case MARIO_POSE_STRIDE:
-            sState.frame = fmodf(sState.frame + stride * STRIDE_FRAMES_PER_UNIT, length + 1.0f);
-            return first + (int16_t)sState.frame;
+            state->frame = fmodf(state->frame + stride * STRIDE_FRAMES_PER_UNIT, length + 1.0f);
+            return first + (int16_t)state->frame;
         case MARIO_POSE_LOOP:
-            sState.frame = fmodf(sState.frame + GetOwnSpeedStep(), length + 1.0f);
-            return first + (int16_t)sState.frame;
+            state->frame = fmodf(state->frame + GetOwnSpeedStep(), length + 1.0f);
+            return first + (int16_t)state->frame;
         default:
             return first;
     }
+}
+
+static MarioPose GetMotionPose(Player* player, float stride) {
+    MarioPose motion = { NULL, ChooseMotionAnimation(player, stride), MARIO_POSE_STRIDE, MARIO_HAND_FISTS, 0, 0 };
+
+    if (stride < MOVING_DISTANCE_MIN) {
+        motion.playback = MARIO_POSE_LOOP;
+    }
+    return motion;
 }
 
 static const MarioPose* ResolvePose(Player* player, float stride, MarioPose* motion) {
@@ -142,33 +141,46 @@ static const MarioPose* ResolvePose(Player* player, float stride, MarioPose* mot
     if (pose != NULL) {
         return pose;
     }
-    *motion = (MarioPose){ NULL, ChooseMotionAnimation(player, stride), MARIO_POSE_STRIDE, MARIO_HAND_FISTS, 0, 0 };
-    if (stride < MOVING_DISTANCE_MIN) {
-        motion->playback = MARIO_POSE_LOOP;
-    }
+    *motion = GetMotionPose(player, stride);
     return motion;
 }
 
-void MarioPoses_Follow(Player* player, int32_t marioId, struct SM64MarioGeometryBuffers* geometry) {
-    const float stride = MeasureStride(player);
-    MarioPose motion;
-    const MarioPose* pose = ResolvePose(player, stride, &motion);
+static void ApplyPose(MarioPoseState* state, Player* player, const MarioPose* pose, float stride, int32_t marioId,
+                      struct SM64MarioGeometryBuffers* geometry) {
     const bool isNewClip =
-        player->skelAnime.animation != sState.linkAnimation || pose->marioAnimation != sState.marioAnimation;
+        player->skelAnime.animation != state->linkAnimation || pose->marioAnimation != state->marioAnimation;
 
     if (isNewClip) {
-        sState.linkAnimation = player->skelAnime.animation;
-        sState.marioAnimation = pose->marioAnimation;
-        sState.frame = 0.0f;
+        state->linkAnimation = player->skelAnime.animation;
+        state->marioAnimation = pose->marioAnimation;
+        state->frame = 0.0f;
     }
 
     const int16_t frameCount = sm64_get_animation_frame_count(pose->marioAnimation);
-    const int16_t frame = (frameCount > 1) ? AdvanceFrame(player, pose, frameCount, stride) : 0;
+    const int16_t frame = (frameCount > 1) ? AdvanceFrame(state, player, pose, frameCount, stride) : 0;
 
+    state->shownFrame = frame;
     sm64_set_mario_animation(marioId, pose->marioAnimation);
     sm64_set_mario_anim_frame(marioId, frame);
     sm64_set_mario_eye_state(marioId, GetMarioEyes(player));
     sm64_set_mario_hand_state(marioId, (int8_t)pose->hand);
     geometry->numTrianglesUsed = 0;
     sm64_mario_tick_puppet(marioId, geometry);
+}
+
+void MarioPoses_Follow(MarioPoseState* state, Player* player, int32_t marioId,
+                       struct SM64MarioGeometryBuffers* geometry) {
+    const float stride = MeasureStride(state, player);
+    MarioPose motion;
+    const MarioPose* pose = ResolvePose(player, stride, &motion);
+
+    ApplyPose(state, player, pose, stride, marioId, geometry);
+}
+
+void MarioPoses_FollowMotion(MarioPoseState* state, Player* player, int32_t marioId,
+                             struct SM64MarioGeometryBuffers* geometry) {
+    const float stride = MeasureStride(state, player);
+    const MarioPose motion = GetMotionPose(player, stride);
+
+    ApplyPose(state, player, &motion, stride, marioId, geometry);
 }

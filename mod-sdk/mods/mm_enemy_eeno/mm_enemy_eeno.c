@@ -713,6 +713,7 @@ static void RegisterEeno(void) {
     eeno.soulModel.limbCount = EENO_LIMB_MAX;
     eeno.soulModel.scale = 0.01f;
     eeno.logicKill = Eeno_CanKillInLogic;
+    eeno.dropOnKill = 1;
     if (sApi->RegisterActor(&eeno) < 0) {
         sApi->Log("Could not register " EENO_KEY);
     }

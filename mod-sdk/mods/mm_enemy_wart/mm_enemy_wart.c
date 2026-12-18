@@ -1255,6 +1255,7 @@ static void RegisterWart(void) {
     wart.soulModel.limbCount = WART_LIMB_MAX;
     wart.soulModel.scale = 0.02f;
     wart.logicKill = Wart_CanKillInLogic;
+    wart.dropOnKill = 1;
     if (sApi->RegisterActor(&wart) < 0) {
         sApi->Log("Could not register " WART_KEY);
     }

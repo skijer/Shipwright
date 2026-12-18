@@ -1676,6 +1676,7 @@ static void RegisterEyegore(void) {
     eyegore.soulModel.limbCount = EYEGORE_LIMB_MAX;
     eyegore.soulModel.scale = 0.006f;
     eyegore.logicKill = Eyegore_CanKillInLogic;
+    eyegore.dropOnKill = 1;
     if (sApi->RegisterActor(&eyegore) < 0) {
         sApi->Log("Could not register " EYEGORE_KEY);
     }

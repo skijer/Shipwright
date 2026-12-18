@@ -3,7 +3,18 @@
 #include "mario_body.h"
 #include "mario_item.h"
 
+static const SOHModApi* sApi;
+
+// Mario speaks with his own sounds, so Link stays silent behind him.
+static void MuteLinkVoice(Actor* actor, int32_t kind, uint16_t* sfxId, bool* handled) {
+    if (kind == SOH_ACTOR_SFX_VOICE && sApi->IsFormActive(MARIO_FORM_KEY)) {
+        *handled = true;
+    }
+}
+
 void MarioForm_Register(const SOHModApi* api) {
+    sApi = api;
+
     SOHFormDefinition form = { 0 };
 
     form.structSize = sizeof(form);
@@ -17,15 +28,5 @@ void MarioForm_Register(const SOHModApi* api) {
     form.update = MarioBody_Update;
     form.draw = MarioBody_Draw;
     api->RegisterForm(&form);
-}
-
-bool MarioForm_GetPeerColor(const SOHModApi* api, Player* player, Color_RGB8* color) {
-    const uint32_t peerId = api->GetNetPeerIdForActor(&player->actor);
-    SOHNetPeer peer = { sizeof(SOHNetPeer) };
-
-    if (peerId == 0 || !api->FindNetPeer(peerId, &peer)) {
-        return false;
-    }
-    *color = peer.color;
-    return true;
+    SOH_REGISTER_HOOK_FOR_ID(api, OnActorPlaySfx, ACTOR_PLAYER, MuteLinkVoice);
 }

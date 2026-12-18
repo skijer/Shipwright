@@ -1375,6 +1375,7 @@ static void RegisterHiploop(void) {
     hiploop.soulModel.limbCount = HIPLOOP_LIMB_MAX;
     hiploop.soulModel.scale = 0.02f;
     hiploop.logicKill = Hiploop_CanKillInLogic;
+    hiploop.dropOnKill = 1;
     sHiploopActorId = sApi->RegisterActor(&hiploop);
     if (sHiploopActorId < 0) {
         sApi->Log("Could not register " HIPLOOP_KEY);

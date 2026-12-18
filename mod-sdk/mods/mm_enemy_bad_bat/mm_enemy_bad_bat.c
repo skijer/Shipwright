@@ -531,6 +531,7 @@ static void RegisterBadBat(void) {
     badBat.naviHint = "Bad Bat&%cIt swoops down on you from the dark. Strike it as it dives!%w";
     badBat.soulKey = BAD_BAT_KEY;
     badBat.logicKill = BadBat_CanKillInLogic;
+    badBat.dropOnKill = 1;
     if (sApi->RegisterActor(&badBat) < 0) {
         sApi->Log("Could not register " BAD_BAT_KEY);
     }

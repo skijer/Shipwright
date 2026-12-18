@@ -473,6 +473,8 @@ soh/properties.h
 /mod-sdk/mods/hyrule_survivor/
 /mod-sdk/mods/trailer_intro/
 /mod-sdk/mods/hide_and_seek/
+/mod-sdk/mods/cmac/
+/mod-sdk/mods/fuse/
 /mod-sdk/mods/open_world/
 /mod-sdk/tools/sync_enemy_pool.py
 /mod-sdk/tests/test_sync_enemy_pool.py

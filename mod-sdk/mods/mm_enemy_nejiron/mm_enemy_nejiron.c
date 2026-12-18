@@ -526,6 +526,7 @@ static void RegisterNejiron(void) {
                        "away!%w";
     nejiron.soulKey = NEJIRON_KEY;
     nejiron.logicKill = Nejiron_CanKillInLogic;
+    nejiron.dropOnKill = 1;
     if (sApi->RegisterActor(&nejiron) < 0) {
         sApi->Log("Could not register " NEJIRON_KEY);
     }

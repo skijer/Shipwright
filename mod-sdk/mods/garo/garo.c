@@ -23,8 +23,6 @@
 #define BG_ON_GROUND 1
 #define BG_TOUCHING_WALL 8
 #define STICK_FULL 80.0f
-#define OCARINA_NOTE_NONE 0xFF
-#define MM_OCARINA_NOTE_SERVICE "mm.ocarina.note"
 #define MM_OCARINA_INSTRUMENT_IKANA_KING 5
 
 #define SPIN_DAMAGE 2
@@ -145,7 +143,6 @@
 #define MM_ANIM_BASE_TRANSL_X (-57)
 #define MM_SFX_PLAY_SERVICE "mm.sfx.play"
 typedef bool (*MmSfxPlayFunc)(uint16_t sfxId, Vec3f* pos);
-typedef bool (*MmOcarinaNoteFunc)(uint8_t instrumentId, uint8_t pitch, f32* bendFreq);
 
 #define GARO_ANIM_PATH(name) "__OTR__objects/forms/garo/gPlayerAnim_garo_" name
 static const ALIGN_ASSET(2) char sIconTex[] = "__OTR__icon_item_static_yar/gItemIconGaroMaskTex";
@@ -266,8 +263,7 @@ static const s16 sRodLevelRays[ROD_LEVELS] = { 0, BIG_MAGIC_RAYS_MAX / 2, BIG_MA
 static const char* const sRequiredHooks[] = {
     "OnPlayerActionHandler", "OnPlayerResolveLimbDraw",  "OnPlayerFilterInput",
     "OnActorPlaySfx",        "OnBgCheckRaycastFloor",    "OnSceneInit",
-    "OnActorDraw",           "OnCollisionResolveDamage", "OnOcarinaNote",
-    "OnOcarinaPlaybackNote",
+    "OnActorDraw",           "OnCollisionResolveDamage",
 };
 static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sRequiredHooks,
                                                   ARRAY_COUNT(sRequiredHooks) };
@@ -344,11 +340,6 @@ static Actor* sEnemySnapshot[ENEMY_SNAPSHOT_MAX];
 static s32 sEnemySnapshotCount;
 static bool sIsLaughPending;
 static bool sHaveDeathFlamesSpawned;
-static bool sIsOcarinaOut;
-// Written on the game thread; the note hook runs on the audio thread and only reads it.
-static MmOcarinaNoteFunc sChantVoice;
-static f32 sChantBend = 1.0f;
-static u8 sLastChantNote = OCARINA_NOTE_NONE;
 static u8 sScaledDamage;
 
 static void GaroAction(Player* player, PlayState* play);
@@ -1671,62 +1662,6 @@ static void StopSeeingThroughIllusions(void) {
     }
 }
 
-static bool IsHoldingOcarina(Player* player) {
-    return player->rightHandType == PLAYER_MODELTYPE_RH_OCARINA || player->rightHandType == PLAYER_MODELTYPE_RH_OOT;
-}
-
-static MmOcarinaNoteFunc FindChantVoice(void) {
-    if (!SOH_MOD_API_HAS(sApi, FindService)) {
-        return NULL;
-    }
-    return (MmOcarinaNoteFunc)sApi->FindService(MM_OCARINA_NOTE_SERVICE);
-}
-
-// The hook runs right after Ocarina triggered its own voice, so stopping that here always lands.
-static void ChantNote(uint8_t note, float modulator, int8_t bend) {
-    MmOcarinaNoteFunc voice = sChantVoice;
-
-    (void)bend;
-    if (voice != NULL) {
-        sChantBend = modulator;
-        if (note != OCARINA_NOTE_NONE) {
-            Audio_StopSfxById(NA_SE_OC_OCARINA);
-        }
-        if (note != sLastChantNote) {
-            voice(MM_OCARINA_INSTRUMENT_IKANA_KING, note, &sChantBend);
-        }
-    }
-    sLastChantNote = note;
-}
-
-static void SilenceChant(void) {
-    MmOcarinaNoteFunc voice = sChantVoice;
-
-    sChantVoice = NULL;
-    if (voice != NULL) {
-        voice(MM_OCARINA_INSTRUMENT_IKANA_KING, OCARINA_NOTE_NONE, &sChantBend);
-    }
-}
-
-static void UpdateOcarinaVoice(PlayState* play, Player* player) {
-    bool isSessionOpen = play->msgCtx.msgMode != MSGMODE_NONE;
-
-    if (IsHoldingOcarina(player)) {
-        sIsOcarinaOut = true;
-    } else if (!isSessionOpen) {
-        sIsOcarinaOut = false;
-    }
-    if (!sIsOcarinaOut) {
-        if (sChantVoice != NULL) {
-            SilenceChant();
-        }
-        return;
-    }
-    if (sChantVoice == NULL) {
-        sChantVoice = FindChantVoice();
-    }
-}
-
 static void WatchForKills(PlayState* play) {
     Actor* current[ENEMY_SNAPSHOT_MAX];
     s32 count = 0;
@@ -2094,8 +2029,6 @@ static void ExitGaro(PlayState* play, Player* player) {
 
     ResetState(play, player);
     StopSeeingThroughIllusions();
-    SilenceChant();
-    sIsOcarinaOut = false;
     if (wasBusy) {
         func_80839FFC(player, play);
     }
@@ -2132,7 +2065,6 @@ static void UpdateGaro(PlayState* play, Player* player) {
     EscortReflectedShot(play, player);
     PoseHybrid(play, player);
     SeeThroughIllusions();
-    UpdateOcarinaVoice(play, player);
     BurnOnDeath(play, player);
     WatchForKills(play);
     TryAirSlash(play, player);
@@ -2318,7 +2250,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOH_REGISTER_HOOK(sApi, OnPlayerFilterInput, HandleIncomingHit);
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorPlaySfx, ACTOR_PLAYER, SpeakWithIgosVoice);
     SOH_REGISTER_HOOK(sApi, OnBgCheckRaycastFloor, WalkOnWater);
-    SOH_REGISTER_HOOK(sApi, OnOcarinaNote, ChantNote);
     SOH_REGISTER_HOOK(sApi, OnCollisionResolveDamage, FixStrikeDamage);
     SOH_REGISTER_HOOK(sApi, OnSceneInit, ForgetScene);
     sApi->RegisterVB(VB_GERUDOS_BE_FRIENDLY, PassAsGerudo);

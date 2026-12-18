@@ -109,7 +109,7 @@ static uint32_t sOwnedQuestItems = 0xFFFFFFFF;
 static bool sIsVoidDamageWaived;
 static Actor* sStatues[STONE_MAX];
 static int8_t sPendingWarpStone = -1;
-static u8 sPassiveDisabled;
+static u8 sPassiveDisabled = (1u << STONE_MAX) - 1;
 static void* sQuestIconBackup[STONE_MAX];
 static bool sQuestIconsPatched;
 static const ALIGN_ASSET(2) char sPassiveOffIcons[STONE_MAX][80] = {
@@ -450,7 +450,7 @@ static void ForgetSceneState(int16_t sceneNum) {
 
 static void ReloadState(int32_t fileNum) {
     LoadState();
-    sPassiveDisabled = 0;
+    sPassiveDisabled = (1u << STONE_MAX) - 1;
     sApi->StorageGet(MOD_NAME, "passive_disabled", &sPassiveDisabled, sizeof(sPassiveDisabled));
     sOwnedQuestItems = 0xFFFFFFFF;
 }

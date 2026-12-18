@@ -30,6 +30,7 @@
 #define MARIO_ITEM_BUTTON_DLEFT 6
 #define MARIO_ITEM_BUTTON_DDOWN 7
 #define MARIO_ITEM_BUTTON_DUP 8
+#define MARIO_GAMEPLAY_KEEP GAMEPLAY_KEEP
 #else
 #include "align_asset_macro.h"
 #include "functions.h"
@@ -60,6 +61,7 @@
 #define MARIO_ITEM_BUTTON_DDOWN 5
 #define MARIO_ITEM_BUTTON_DLEFT 6
 #define MARIO_ITEM_BUTTON_DRIGHT 7
+#define MARIO_GAMEPLAY_KEEP OBJECT_GAMEPLAY_KEEP
 #endif
 
 #endif

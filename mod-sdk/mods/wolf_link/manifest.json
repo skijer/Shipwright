@@ -1,13 +1,13 @@
 {
     "name": "wolf_link",
     "author": "Skijer",
-    "version": "1.0",
+    "version": "2.0",
     "dependencies": [
         "mm_assets"
     ],
-    "description": "The Shadow Crystal turns Link into Twilight Princess' wolf: bites, lunges, spins, A-dash and lock-on hops.",
-    "requires": [
-        "misc/link_animetion/gPlayerAnim_pg_maru_change_Data"
+    "description": "The Shadow Crystal turns Link into Twilight Princess' wolf, moving and fighting 1:1 as in TP, or calls the wolf as a partner that follows you and fights beside you. Midna can ride along (Mods > Wolf Link), with her binding field on a held B. The wolf's Senses, Dig, Howl and Hang-Bite are skills on buttons you pick, and randomizer items of their own. The wolf and Midna are read from your own Twilight Princess disc (GameCube or Wii), and Dusklight or Dolphin texture packs in your mods folder dress them.",
+    "permissions": [
+        "files"
     ],
     "display_name": "Shadow Crystal (Wolf Link)"
 }

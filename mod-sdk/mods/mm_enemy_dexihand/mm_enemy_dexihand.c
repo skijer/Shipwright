@@ -830,6 +830,7 @@ static void RegisterDexihand(void) {
     dexihand.soulModel.limbCount = DEXIHAND_LIMB_MAX;
     dexihand.soulModel.scale = 0.015f;
     dexihand.logicKill = Dexihand_CanKillInLogic;
+    dexihand.dropOnKill = 1;
     if (sApi->RegisterActor(&dexihand) < 0) {
         sApi->Log("Could not register " DEXIHAND_KEY);
     }

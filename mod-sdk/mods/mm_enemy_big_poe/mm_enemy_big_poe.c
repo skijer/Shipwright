@@ -1072,6 +1072,7 @@ static void RegisterBigPoe(void) {
                       "hovers, before it spins at you!%w";
     bigPoe.soulKey = POE_FAMILY_KEY;
     bigPoe.logicKill = BigPoe_CanKillInLogic;
+    bigPoe.dropOnKill = 1;
     if (sApi->RegisterActor(&bigPoe) < 0) {
         sApi->Log("Could not register " BIG_POE_KEY);
     }

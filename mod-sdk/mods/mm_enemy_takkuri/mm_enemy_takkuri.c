@@ -1015,6 +1015,7 @@ static void RegisterTakkuri(void) {
     takkuri.soulModel.limbCount = TAKKURI_LIMB_MAX;
     takkuri.soulModel.scale = 0.01f;
     takkuri.logicKill = Takkuri_CanKillInLogic;
+    takkuri.dropOnKill = 1;
     if (sApi->RegisterActor(&takkuri) < 0) {
         sApi->Log("Could not register " TAKKURI_KEY);
     }

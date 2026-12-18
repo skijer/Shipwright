@@ -2200,6 +2200,7 @@ static void RegisterGomess(void) {
                       "then strike!%w";
     gomess.soulKey = GOMESS_KEY;
     gomess.logicKill = Gomess_CanKillInLogic;
+    gomess.dropOnKill = 1;
     if (sApi->RegisterActor(&gomess) < 0) {
         sApi->Log("Could not register " GOMESS_KEY);
     }

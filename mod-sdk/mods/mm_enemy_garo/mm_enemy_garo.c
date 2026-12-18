@@ -1279,6 +1279,7 @@ static void RegisterGaro(void) {
     garo.soulModel.limbCount = GARO_LIMB_MAX;
     garo.soulModel.scale = 0.03f;
     garo.logicKill = Garo_CanKillInLogic;
+    garo.dropOnKill = 1;
     if (sApi->RegisterActor(&garo) < 0) {
         sApi->Log("Could not register " GARO_KEY);
     }

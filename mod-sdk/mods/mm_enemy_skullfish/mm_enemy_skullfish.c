@@ -658,6 +658,7 @@ static void RegisterSkullfish(void) {
     skullfish.soulKey = SKULLFISH_KEY;
     skullfish.enemyCategory = SOH_ENEMY_CATEGORY_REGULAR;
     skullfish.logicKill = Skullfish_CanKillInLogic;
+    skullfish.dropOnKill = 1;
     sSkullfishActorId = sApi->RegisterActor(&skullfish);
     if (sSkullfishActorId < 0) {
         sApi->Log("Could not register " SKULLFISH_KEY);

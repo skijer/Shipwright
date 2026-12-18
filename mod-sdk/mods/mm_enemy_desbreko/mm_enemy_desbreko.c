@@ -1142,6 +1142,7 @@ static void RegisterDesbreko(void) {
     desbreko.soulModel.limbCount = DESBREKO_LIMB_MAX;
     desbreko.soulModel.scale = 0.01f;
     desbreko.logicKill = Desbreko_CanKillInLogic;
+    desbreko.dropOnKill = 1;
     if (sApi->RegisterActor(&desbreko) < 0) {
         sApi->Log("Could not register " DESBREKO_KEY);
     }

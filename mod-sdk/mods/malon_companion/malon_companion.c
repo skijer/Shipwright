@@ -24,7 +24,12 @@ void SkelAnime_GetFrameData(AnimationHeader*, s32, s32, Vec3s*);
 #define MALON_ENABLED "gMods.MalonCompanion.Enabled"
 #define MALON_KEY "nei.malon_companion"
 #define MALON_JOINTS 19
-#define MALON_FOLLOW_DISTANCE 65.0f
+#define FOLLOW_GAP 18.0f
+#define FOLLOW_RESUME_GAP 40.0f
+#define FOLLOW_BACK_OFF_GAP 10.0f
+#define FOLLOW_YIELD_LOOKAHEAD 70.0f
+#define FOLLOW_SIDESTEP_DISTANCE 60.0f
+#define PLAYER_WALKING_SPEED 1.5f
 #define MALON_ATTACK_RANGE 550.0f
 #define CYCLE_SIDE_OFFSET 6.0f
 #define CYCLE_BACK_OFFSET 20.0f
@@ -69,6 +74,7 @@ typedef struct {
     Actor* target;
     Actor* horse;
     bool isSideSaddle;
+    bool isCatchingUp;
     Vec3f hand;
     u8 handReady;
     u8 controlled;
@@ -262,7 +268,7 @@ static void Walk(Malon* self, PlayState* play, Vec3f goal, f32 stop, bool aiming
         from.y += 30;
         to.y += 30;
         if (FloorAt(play, actor, &probe, 55) && ClearLine(play, from, to))
-            speed = aiming ? 2.5f : MIN(8.0f, MAX(3.0f, (distance - stop) * .075f));
+            speed = aiming ? 2.5f : MIN(8.0f, MAX(1.5f, (distance - stop) * .075f));
         else if (!aiming && distance > 90 && (actor->bgCheckFlags & BGCHECKFLAG_GROUND) &&
                  goal.y <= actor->world.pos.y + 35 && goal.y >= actor->world.pos.y - 100) {
             Vec3f landing = actor->world.pos;
@@ -286,6 +292,68 @@ static void Walk(Malon* self, PlayState* play, Vec3f goal, f32 stop, bool aiming
         self->skel.playSpeed = CLAMP(actor->speedXZ / 5.5f, .6f, 1.6f);
     if (actor->speedXZ > .2f)
         self->cooldown = MAX(self->cooldown, 1);
+}
+
+static f32 GetBodyRadii(Malon* self, Player* player) {
+    return self->collider.dim.radius + player->cylinder.dim.radius;
+}
+
+static f32 GetClearanceToPlayer(Malon* self, Player* player) {
+    return Actor_WorldDistXZToActor(&self->actor, &player->actor) - GetBodyRadii(self, player);
+}
+
+static bool GetSidestepGoal(Malon* self, Player* player, Vec3f* goal) {
+    if (player->actor.speedXZ < PLAYER_WALKING_SPEED) {
+        return false;
+    }
+    s16 heading = player->actor.world.rot.y;
+    f32 dx = self->actor.world.pos.x - player->actor.world.pos.x;
+    f32 dz = self->actor.world.pos.z - player->actor.world.pos.z;
+    f32 ahead = dx * Math_SinS(heading) + dz * Math_CosS(heading);
+    f32 side = dx * Math_CosS(heading) - dz * Math_SinS(heading);
+    f32 pathHalfWidth = GetBodyRadii(self, player) + FOLLOW_GAP;
+    if (ahead <= 0 || ahead > pathHalfWidth + FOLLOW_YIELD_LOOKAHEAD || fabsf(side) >= pathHalfWidth) {
+        return false;
+    }
+    f32 step = side >= 0 ? FOLLOW_SIDESTEP_DISTANCE : -FOLLOW_SIDESTEP_DISTANCE;
+    *goal = self->actor.world.pos;
+    goal->x += Math_CosS(heading) * step;
+    goal->z -= Math_SinS(heading) * step;
+    return true;
+}
+
+static Vec3f GetBackOffGoal(Malon* self, Player* player) {
+    s16 away = Math_Vec3f_Yaw(&player->actor.world.pos, &self->actor.world.pos);
+    f32 reach = GetBodyRadii(self, player) + FOLLOW_GAP;
+    Vec3f goal = self->actor.world.pos;
+    goal.x = player->actor.world.pos.x + Math_SinS(away) * reach;
+    goal.z = player->actor.world.pos.z + Math_CosS(away) * reach;
+    return goal;
+}
+
+static void FollowPlayer(Malon* self, PlayState* play, Player* player) {
+    Vec3f goal;
+    if (GetSidestepGoal(self, player, &goal)) {
+        self->isCatchingUp = false;
+        Walk(self, play, goal, 0, false);
+        return;
+    }
+    f32 clearance = GetClearanceToPlayer(self, player);
+    if (clearance < FOLLOW_BACK_OFF_GAP) {
+        self->isCatchingUp = false;
+        Walk(self, play, GetBackOffGoal(self, player), 0, false);
+        return;
+    }
+    if (clearance > FOLLOW_RESUME_GAP) {
+        self->isCatchingUp = true;
+    } else if (clearance <= FOLLOW_GAP) {
+        self->isCatchingUp = false;
+    }
+    f32 stopGap = self->isCatchingUp ? FOLLOW_GAP : FOLLOW_RESUME_GAP;
+    Walk(self, play, player->actor.world.pos, GetBodyRadii(self, player) + stopGap, false);
+    if (self->actor.speedXZ < .2f) {
+        Math_SmoothStepToS(&self->actor.shape.rot.y, self->actor.yawTowardsPlayer, 5, 0x700, 0x20);
+    }
 }
 
 typedef bool (*PlaceBesideRiderFunc)(Actor* ride, Vec3f* local, Vec3f* pos, Vec3s* rot);
@@ -465,6 +533,8 @@ static void InitActor(Actor* actor, PlayState* play) {
     Collider_SetCylinder(play, &self->collider, actor, &sCollider);
     self->collider.dim.height = self->child ? 40 : 65;
     self->colliderReady = true;
+    // Massless: OC then moves only Malon when she touches Link, so she can never shove him.
+    actor->colChkInfo.mass = 0;
     const char* skeleton = self->child ? gMalonChildSkel : gMalonAdultSkel;
     if (!sApi->HasResource(skeleton) || !sApi->HasResource(sClipPaths[self->child][0])) {
         Actor_Kill(actor);
@@ -606,9 +676,7 @@ static void UpdateActor(Actor* actor, PlayState* play) {
                 }
             }
         } else if (!riding) {
-            Walk(self, play, player->actor.world.pos, MALON_FOLLOW_DISTANCE, false);
-            if (actor->speedXZ < .2f && actor->xzDistToPlayer < 85)
-                Math_SmoothStepToS(&actor->shape.rot.y, actor->yawTowardsPlayer, 5, 0x700, 0x20);
+            FollowPlayer(self, play, player);
         }
         if (!riding) {
             actor->gravity = -1;

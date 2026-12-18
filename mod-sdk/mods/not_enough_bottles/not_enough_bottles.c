@@ -6,13 +6,17 @@
 #include <string.h>
 
 #include "z64items.h"
+#include <libultraship/bridge/consolevariablebridge.h>
+#include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/randomizerEnums.h"
 
 #include "align_asset_macro.h"
 #include "functions.h"
 #include "macros.h"
 #include "regs.h"
+#include "overlays/actors/ovl_En_Butte/z_en_butte.h"
 #include "overlays/actors/ovl_En_Elf/z_en_elf.h"
+#include "overlays/actors/ovl_Fishing/z_fishing.h"
 #include "objects/object_link_boy/object_link_boy.h"
 #include "objects/object_link_child/object_link_child.h"
 #include "objects/object_gi_bottle/object_gi_bottle.h"
@@ -151,6 +155,7 @@ static const uint8_t sBeggarWants[] = { ITEM_BLUE_FIRE, ITEM_BUG, ITEM_FISH };
 
 static const char* const sRequiredHooks[] = { "OnGameFrameUpdate",
                                               "OnPlayerUpdate",
+                                              "OnPlayerFilterInput",
                                               "OnPlayerResolveItemAction",
                                               "OnResolveItemGive",
                                               "OnItemReceive",
@@ -268,6 +273,8 @@ static int8_t sAcquiredBottle = NEB_NONE;
 static uint8_t sButtonsToRestore;
 static bool sIsCatchResolved;
 static int sNetCaptureFrames;
+static bool sReportingPondCatch;
+static bool sPondCheckGranted;
 static const char* sCatchMessage;
 
 void Player_SetupAction(PlayState* play, Player* player, PlayerActionFunc actionFunc, s32 flags);
@@ -805,6 +812,8 @@ static void CloseFrame(void) {
             ResolveNetCatch(player, gPlayState);
         if (sNetCaptureFrames > 0)
             --sNetCaptureFrames;
+        else if (player->meleeWeaponState == 0)
+            sPondCheckGranted = false;
     }
     SettleLoan();
     RestoreButtons();
@@ -1086,11 +1095,24 @@ static void LoadBottles(int32_t fileNum) {
     }
 }
 
+void EnButte_SetupTransformIntoFairy(EnButte* butterfly);
+void EnButte_TransformIntoFairy(EnButte* butterfly, PlayState* play);
+void EnButte_WaitToDie(EnButte* butterfly, PlayState* play);
+
 static uint8_t NetContentOf(Actor* actor) {
-    if (actor->id == ACTOR_FISHING && actor->params >= 100)
-        return ITEM_FISH;
-    if (actor->id == ACTOR_EN_BUTTE)
-        return ITEM_FAIRY;
+    if (actor->id == ACTOR_FISHING) {
+        Fishing* fish = (Fishing*)actor;
+        return actor->params >= EN_FISH_PARAM && actor->params <= EN_FISH_PARAM + 16 &&
+                       fish->fishState != 5 && fish->fishState != 6
+                   ? ITEM_FISH
+                   : ITEM_NONE;
+    }
+    if (actor->id == ACTOR_EN_BUTTE) {
+        EnButte* butterfly = (EnButte*)actor;
+        return butterfly->actionFunc != EnButte_TransformIntoFairy && butterfly->actionFunc != EnButte_WaitToDie
+                   ? ITEM_FAIRY
+                   : ITEM_NONE;
+    }
     for (uint8_t index = 0; index < ARRAY_COUNT(sNetCatch); index++) {
         if (sNetCatch[index].actorId == actor->id) {
             return sNetCatch[index].item;
@@ -1139,6 +1161,43 @@ static Actor* FindCatchableActor(Player* player, PlayState* play, uint8_t* conte
     return NULL;
 }
 
+u8 Randomizer_GetSettingValue(RandomizerSettingKey setting);
+
+static void RecordPondCheck(int16_t flagType, int16_t flag) {
+    if (sReportingPondCatch && flagType == FLAG_RANDOMIZER_INF &&
+        ((flag >= RAND_INF_CHILD_FISH_1 && flag <= RAND_INF_CHILD_LOACH_2) ||
+         (flag >= RAND_INF_ADULT_FISH_1 && flag <= RAND_INF_ADULT_LOACH))) {
+        sPondCheckGranted = true;
+    }
+}
+
+static bool CatchPondFishForFishsanity(PlayState* play, Actor* caught) {
+    if (caught->id != ACTOR_FISHING || play->sceneNum != SCENE_FISHING_POND || !IS_RANDO ||
+        Randomizer_GetSettingValue(RSK_FISHSANITY_POND_COUNT) == 0) {
+        return false;
+    }
+    u8 mode = Randomizer_GetSettingValue(RSK_FISHSANITY);
+    if (mode != RO_FISHSANITY_POND && mode != RO_FISHSANITY_BOTH) {
+        return false;
+    }
+    if (sPondCheckGranted) {
+        return true;
+    }
+
+    // Let Fishsanity identify and queue this catch without advancing the fishing rod or weighing state.
+    Fishing* fish = (Fishing*)caught;
+    s16 previousState = fish->fishState;
+    sReportingPondCatch = true;
+    fish->fishState = 6;
+    GameInteractor_ExecuteOnActorUpdate(caught);
+    fish->fishState = previousState;
+    sReportingPondCatch = false;
+    if (sPondCheckGranted) {
+        Actor_Kill(caught);
+    }
+    return true;
+}
+
 static void ResolveNetCatch(Player* player, PlayState* play) {
     uint8_t content = ITEM_NONE;
     Actor* caught = FindCatchableActor(player, play, &content);
@@ -1146,15 +1205,15 @@ static void ResolveNetCatch(Player* player, PlayState* play) {
     if (caught == NULL) {
         return;
     }
-    if (!HasEmptyBottle()) {
-        sCatchMessage = "The net comes up full, and there&is no empty bottle to hold what&it caught.";
+    if (CatchPondFishForFishsanity(play, caught)) {
         return;
     }
     if (caught->id == ACTOR_EN_BUTTE) {
-        Vec3f at = caught->world.pos;
-        Actor_Spawn(&play->actorCtx, play, ACTOR_EN_ELF, at.x, at.y, at.z, 0, 0, 0, FAIRY_HEAL_TIMED);
-        Actor_Kill(caught);
-        sCatchMessage = "The butterfly becomes a fairy!";
+        EnButte_SetupTransformIntoFairy((EnButte*)caught);
+        return;
+    }
+    if (!HasEmptyBottle()) {
+        sCatchMessage = "The net comes up full, and there&is no empty bottle to hold what&it caught.";
         return;
     }
     Item_Give(play, content);
@@ -1236,11 +1295,68 @@ static void DrawNetInHand(PlayState* play, Player* player, int32_t limb) {
 }
 
 void func_80837948(PlayState* play, Player* player, s32 meleeWeaponAnim);
+void Player_UseItem(PlayState* play, Player* player, s32 item);
+
+static bool CanScoopUnderwater(Player* player) {
+    bool isZora = SOH_MOD_API_HAS(sApi, IsFormActive) && sApi->IsFormActive("nei.zora");
+    return (player->stateFlags1 & PLAYER_STATE1_IN_WATER) &&
+           (isZora || (player->currentBoots == PLAYER_BOOTS_IRON &&
+                       (player->actor.bgCheckFlags & BGCHECKFLAG_GROUND)));
+}
+
 static void SwingNetRequest(Player* player, PlayState* play) {
+    sPondCheckGranted = false;
     sNetCaptureFrames = 12;
+    if (CanScoopUnderwater(player)) {
+        Audio_PlayActorSound2(&player->actor, NA_SE_IT_SWORD_SWING);
+        return;
+    }
     func_80837948(play, player, PLAYER_MWA_FORWARD_SLASH_1H);
 }
+
+static void UseUnderwaterNet(Player* player, Input* input) {
+    static const u16 buttons[] = { BTN_B, BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT, BTN_DUP, BTN_DDOWN, BTN_DLEFT, BTN_DRIGHT };
+    PlayState* play = gPlayState;
+    if (play == NULL || player != GET_PLAYER(play) || !CanScoopUnderwater(player) ||
+        play->pauseCtx.state != 0 || play->msgCtx.msgMode != MSGMODE_NONE || Player_InCsMode(play) ||
+        (player->stateFlags1 & (PLAYER_STATE1_DEAD | PLAYER_STATE1_TALKING | PLAYER_STATE1_CARRYING_ACTOR)) ||
+        GameInteractor_PacifistModeActive() || (player->stateFlags1 & PLAYER_STATE1_START_CHANGING_HELD_ITEM)) {
+        return;
+    }
+
+    int pressedButton = -1;
+    u32 buttonCount = CVarGetInteger("gEnhancements.DpadEquips", 0)
+                          ? ARRAY_COUNT(buttons) : 4;
+    for (u8 button = 1; button < buttonCount; ++button) {
+        const char* key = sApi->GetEquippedCustomItem(button);
+        if (buttons[button] == 0 || key == NULL || strcmp(key, NEB_NET_KEY) != 0) {
+            continue;
+        }
+        gSaveContext.buttonStatus[button >= 4 ? button + 1 : button] = BTN_ENABLED;
+        if (pressedButton < 0 && (input->press.button & buttons[button])) {
+            pressedButton = button;
+        }
+    }
+    if (pressedButton < 0) {
+        return;
+    }
+
+    input->press.button &= ~buttons[pressedButton];
+    if (NetHeld() && player->heldItemAction == PLAYER_IA_CUSTOM) {
+        SwingNetRequest(player, play);
+        return;
+    }
+
+    // Only the take-out call needs the water restriction bypassed. Movement keeps its normal water state.
+    player->heldItemButton = pressedButton;
+    player->stateFlags1 &= ~PLAYER_STATE1_IN_WATER;
+    if (CustomItemRegistry_PressButtonItem(play, player, pressedButton, ITEM_CUSTOM)) {
+        Player_UseItem(play, player, ITEM_CUSTOM);
+    }
+    player->stateFlags1 |= PLAYER_STATE1_IN_WATER;
+}
 static void TakeOutNet(PlayState* play, Player* player) {
+    sPondCheckGranted = false;
     sNetCatchPointsValid = false;
     sIsCatchResolved = false;
     sCatchMessage = NULL;
@@ -1630,6 +1746,8 @@ SOH_MOD_EXPORT void ModInit(void) {
     RegisterSharedBottles();
     GroupVanillaBottles();
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, SayTimeAndPlace);
+    SOH_REGISTER_HOOK(sApi, OnFlagSet, RecordPondCheck);
+    SOH_REGISTER_HOOK(sApi, OnPlayerFilterInput, UseUnderwaterNet);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, NetSwordHand);
     SOH_REGISTER_HOOK(sApi, OnPlayerPostLimbDraw, DrawNetInHand);
     sApi->RegisterVB(VB_UPDATE_BOTTLE_ITEM, CatchBottleWrite);

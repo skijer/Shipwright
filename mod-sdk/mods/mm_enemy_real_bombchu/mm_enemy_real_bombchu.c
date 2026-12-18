@@ -932,6 +932,7 @@ static void RegisterRealBombchu(void) {
     realBombchu.naviHint = "Real Bombchu&%cA rat with a bomb on its back! It runs along walls and ceilings to blow "
                            "up on you. Hit it from afar!%w";
     realBombchu.soulKey = NULL;
+    realBombchu.dropOnKill = 1;
     if (sApi->RegisterActor(&realBombchu) < 0) {
         sApi->Log("Could not register " REAL_BOMBCHU_KEY);
     }

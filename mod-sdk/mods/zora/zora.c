@@ -118,9 +118,7 @@
 #define MM_VO_ZORA_SWORD_N 0x68A0
 #define MM_VO_ZORA_SWORD_L 0x68A1
 typedef bool (*MmSfxPlayFunc)(uint16_t sfxId, Vec3f* pos);
-#define MM_OCARINA_NOTE_SERVICE "mm.ocarina.note"
 #define MM_OCARINA_INSTRUMENT_ZORA_GUITAR 8
-typedef bool (*MmOcarinaNoteFunc)(uint8_t instrumentId, uint8_t pitch, f32* bendFreq);
 typedef void (*MmSfxStopFunc)(uint16_t sfxId);
 
 #define OBJ_ZORA "__OTR__objects/object_link_zora/"
@@ -350,9 +348,6 @@ static u8 sGuitarPhase;
 static bool sIsOcarinaOut;
 static bool sWasNoteStruck;
 static u8 sLastNote = OCARINA_NOTE_NONE;
-// Set on the game thread while the guitar is out; the note hook runs on the audio thread and only reads it.
-static MmOcarinaNoteFunc sGuitarVoice;
-static f32 sGuitarBend = 1.0f;
 
 static u8 sScaledDamage;
 
@@ -1971,54 +1966,22 @@ static bool IsPlayingOcarinaClip(Player* player, const char* name) {
     return anim != NULL && ResourceMgr_OTRSigCheck((char*)anim) && strstr(anim, name) != NULL;
 }
 
-static MmOcarinaNoteFunc FindGuitarVoice(void) {
-    if (!SOH_MOD_API_HAS(sApi, FindService)) {
-        return NULL;
-    }
-    return (MmOcarinaNoteFunc)sApi->FindService(MM_OCARINA_NOTE_SERVICE);
-}
-
-// Runs right after Ocarina triggered its own voice, so stopping it here always lands.
-static void VoiceGuitar(uint8_t note, float bendFreq) {
-    MmOcarinaNoteFunc voice = sGuitarVoice;
-
-    if (voice == NULL) {
-        return;
-    }
-    sGuitarBend = bendFreq;
-    if (note != OCARINA_NOTE_NONE) {
-        Audio_StopSfxById(NA_SE_OC_OCARINA);
-    }
-    if (note != sLastNote) {
-        voice(MM_OCARINA_INSTRUMENT_ZORA_GUITAR, note, &sGuitarBend);
-    }
-}
-
+// The game sings the notes in the guitar's voice (the form's songVoice): only the pose follows here.
 static void NoteStruck(uint8_t note, float modulator, int8_t bend) {
+    (void)modulator;
     (void)bend;
     if (note != OCARINA_NOTE_NONE && note != sLastNote) {
         sWasNoteStruck = true;
     }
-    VoiceGuitar(note, modulator);
     sLastNote = note;
 }
 
-// The game mutes the replay under the song's jingle and a teacher plays in their own voice: only the pose follows.
 static void PlaybackNoteStruck(uint8_t note, float modulator) {
     (void)modulator;
     if (note != OCARINA_NOTE_NONE && note != sLastNote) {
         sWasNoteStruck = true;
     }
     sLastNote = note;
-}
-
-static void SilenceGuitar(void) {
-    MmOcarinaNoteFunc voice = sGuitarVoice;
-
-    sGuitarVoice = NULL;
-    if (voice != NULL) {
-        voice(MM_OCARINA_INSTRUMENT_ZORA_GUITAR, OCARINA_NOTE_NONE, &sGuitarBend);
-    }
 }
 
 static void ChangeGuitarClip(PlayState* play, Player* player, s32 slot, f32 speed, u8 mode, f32 morph) {
@@ -2101,13 +2064,7 @@ static void UpdateGuitar(PlayState* play, Player* player) {
     }
     if (!sIsOcarinaOut) {
         sGuitarPhase = GUITAR_IDLE;
-        if (sGuitarVoice != NULL) {
-            SilenceGuitar();
-        }
         return;
-    }
-    if (sGuitarVoice == NULL) {
-        sGuitarVoice = FindGuitarVoice();
     }
     if (sAnims[ANIM_GUITAR_RAISE] == NULL || sAnims[ANIM_GUITAR_PLAY] == NULL || SwapOcarinaClip(play, player)) {
         return;
@@ -2349,7 +2306,6 @@ static void ExitZora(PlayState* play, Player* player) {
         LeaveSwimMove(play, player);
     }
     sApi->ReleaseHazard(ZORA_HAZARD_OWNER);
-    SilenceGuitar();
     Z64Aiming_Release(player, play);
     ResetState(play, player);
     if (sIsHeavy) {

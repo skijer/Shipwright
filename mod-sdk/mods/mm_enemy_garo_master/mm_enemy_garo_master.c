@@ -1315,6 +1315,7 @@ static void RegisterGaroMaster(void) {
     garoMaster.soulKey = GARO_FAMILY_KEY;
     garoMaster.enemyCategory = SOH_ENEMY_CATEGORY_MINIBOSS;
     garoMaster.logicKill = GaroMaster_CanKillInLogic;
+    garoMaster.dropOnKill = 1;
     if (sApi->RegisterActor(&garoMaster) < 0) {
         sApi->Log("Could not register " GARO_MASTER_KEY);
     }

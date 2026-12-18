@@ -755,6 +755,7 @@ static void RegisterDeathArmos(void) {
     deathArmos.soulModel.limbCount = DEATH_ARMOS_LIMB_MAX;
     deathArmos.soulModel.scale = 0.008f;
     deathArmos.logicKill = DeathArmos_CanKillInLogic;
+    deathArmos.dropOnKill = 1;
     if (sApi->RegisterActor(&deathArmos) < 0) {
         sApi->Log("Could not register " DEATH_ARMOS_KEY);
     }

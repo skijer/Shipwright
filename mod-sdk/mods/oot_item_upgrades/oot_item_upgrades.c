@@ -28,6 +28,8 @@
 #endif
 #define MOD_NAME "oot_item_upgrades"
 #define LOOK_CVAR "gMods.OotItemUpgrades.KokiriShape"
+#define PACK_SKIN_CVAR "gMods.OotItemUpgrades.KeepPackSwordSkins"
+#define PACK_SWORD_SERVICE "nei.pak_loader.sword_look.v1"
 enum { CH_HAMMER, CH_KOKIRI, CH_MASTER, CH_BGS, CH_HOOK, CH_COUNT };
 static const SOHModApi* sApi;
 static int sPendingGiveChain = -1;
@@ -460,10 +462,29 @@ static bool sPrevSwing;
 static u32 sSwingId, sLastHealSwing;
 static Actor* sHealed[32];
 static int sHealedCount;
+typedef bool (*PackSwordShownFunc)(int32_t variant);
+// Resolved on the first gameplay frame: pak_loader may initialise after this mod.
+static PackSwordShownFunc FindPackSwordService(void) {
+    static PackSwordShownFunc service;
+    static bool resolved;
+    if (!resolved && gPlayState != NULL && SOH_MOD_API_HAS(sApi, FindService)) {
+        resolved = true;
+        service = (PackSwordShownFunc)sApi->FindService(PACK_SWORD_SERVICE);
+    }
+    return service;
+}
+static bool IsPackSkinKept(int c) {
+    if ((c != CH_KOKIRI && c != CH_BGS) || !CVarGetInteger(PACK_SKIN_CVAR, 1)) {
+        return false;
+    }
+    PackSwordShownFunc isPackSwordShown = FindPackSwordService();
+    return isPackSwordShown != NULL && isPackSwordShown(c == CH_KOKIRI ? 0 : 2);
+}
 static void ReplaceHand(Player* p, int32_t limb, Gfx** dl, Gfx* original, Vec3f* pos) {
     int c = Weapon(p);
-    if (limb != PLAYER_LIMB_L_HAND || c < 0 || c == CH_MASTER)
+    if (limb != PLAYER_LIMB_L_HAND || c < 0 || c == CH_MASTER || IsPackSkinKept(c)) {
         return;
+    }
     *dl = (Gfx*)(LINK_IS_ADULT ? gLinkAdultLeftHandClosedNearDL : gLinkChildLeftFistNearDL);
 }
 static void HandDraw(PlayState* play, Player* p, int32_t limb) {
@@ -471,7 +492,7 @@ static void HandDraw(PlayState* play, Player* p, int32_t limb) {
     if (c < 0 || limb != PLAYER_LIMB_L_HAND)
         return;
 
-    if (c != CH_MASTER && !(c == CH_HAMMER && sThrownAxe)) {
+    if (c != CH_MASTER && !(c == CH_HAMMER && sThrownAxe) && !IsPackSkinKept(c)) {
         Matrix_Push();
         if (c == CH_HAMMER) {
             Matrix_Translate(2028.26f, 267.2f, -33.82f, MTXMODE_APPLY);
@@ -773,6 +794,16 @@ static void Menu(void) {
     w.defaultInt = 1;
     w.tooltip = "Appearance only. The final upgrade retains Gilded Sword damage with either shape.";
     sApi->RegisterMenuWidget(&w);
+    SOHModMenuWidget packSkin = w;
+    packSkin.type = SOH_MOD_MENU_CHECKBOX;
+    packSkin.label = "Keep pack sword skins on upgrades";
+    packSkin.cvar = PACK_SKIN_CVAR;
+    packSkin.values = NULL;
+    packSkin.valueCount = 0;
+    packSkin.defaultInt = 1;
+    packSkin.tooltip = "When PAK Loader shows a pack Kokiri Sword or Biggoron Sword, the Razor, Gilded and Great "
+                       "Fairy's Sword keep that skin. Appearance only: upgrade damage and effects stay.";
+    sApi->RegisterMenuWidget(&packSkin);
 }
 SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
     sApi = api;

@@ -152,6 +152,21 @@ static bool IsLookShown(const char* equipKey) {
     return IsHumanSlot(ActiveSlot()) && sLooks.HasLook(equipKey);
 }
 
+// Published as nei.pak_loader.sword_look.v1 (variant: 0 Kokiri, 1 Master, 2 Biggoron): sword upgrade mods keep the
+// vanilla held sword while this holds, so the pack skin survives the upgrade.
+static bool IsPackSwordShown(int32_t variant) {
+    static constexpr uint32_t kHeldSword[] = { 0x5440, 0x5448, 0x5458 };
+    Appearance slot = ActiveSlot();
+    if (!IsHumanSlot(slot) || variant < 0 || variant > 2) {
+        return false;
+    }
+    if (EquippedPiece({ pak::PieceKind::Sword, variant }) != nullptr) {
+        return true;
+    }
+    pak::Model* model = Shown(slot);
+    return model != nullptr && !model->native && pak::FindAlias(*model, kHeldSword[variant]) != nullptr;
+}
+
 static Gfx* LoadVanilla(const std::string& path) {
     return sApi->HasResource(path.c_str()) ? ResourceMgr_LoadGfxByName(path.c_str()) : nullptr;
 }
@@ -914,6 +929,7 @@ extern "C" SOH_MOD_EXPORT void ModInit() {
     sApi->PublishService("nei.pak_loader.fd_face.v1", reinterpret_cast<void*>(FdFace));
     sApi->PublishService("nei.pak_loader.fd_active.v1", reinterpret_cast<void*>(FdActive));
     sApi->PublishService("nei.pak_loader.equip_look.v1", reinterpret_cast<void*>(IsLookShown));
+    sApi->PublishService("nei.pak_loader.sword_look.v1", reinterpret_cast<void*>(IsPackSwordShown));
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveLimbDraw, Body);
     SOH_REGISTER_HOOK(sApi, OnPausePlayerResolveLimbDraw, Body);
     SOH_REGISTER_HOOK(sApi, OnPlayerResolveFaceTextures, Face);

@@ -9,6 +9,8 @@
 #include "mario_buttons.h"
 #include "mario_config.h"
 #include "mario_controls.h"
+#include "mario_net.h"
+#include "mario_particles.h"
 #include "mario_poses.h"
 #include "mario_powers.h"
 #include "mario_render.h"
@@ -36,6 +38,12 @@
 #define MARIO_HEIGHT 40.0f
 #define FOOT_SPREAD 5.0f
 #define RADIANS_PER_BINANG (3.14159265f / 32768.0f)
+#define PEER_MARIO_MAX 4
+// A peer not drawn for this long left the scene; its puppet goes to the next peer.
+#define PEER_STALE_FRAMES 30
+// How far past a peer's last sent frame his clip keeps playing before the next pose arrives.
+#define PEER_EXTRAPOLATE_FRAMES 8
+#define SM64_FRAMES_PER_SECOND 30.0f
 
 // Share of Mario's height at each of Link's body parts, in PlayerBodyPart order (the same in both games).
 static const float kBodyPartHeights[] = {
@@ -55,7 +63,24 @@ typedef struct MarioBody {
     int32_t lastHealthCapacity;
     struct SM64MarioState state;
     struct SM64MarioGeometryBuffers geometry;
+    MarioPoseState pose;
+    uint32_t frameParticles;
 } MarioBody;
+
+typedef struct PeerMario {
+    bool isActive;
+    const Player* player;
+    int32_t id;
+    uint32_t lastPoseFrame;
+    MarioPoseState pose;
+    struct SM64MarioGeometryBuffers geometry;
+    uint32_t capFlags;
+    int16_t animation;
+    int16_t sentFrame;
+    uint32_t sentGameFrame;
+    bool hasNetPose;
+    uint8_t particleSerial;
+} PeerMario;
 
 static float sPositions[SM64_GEO_MAX_TRIANGLES * 9];
 static float sNormals[SM64_GEO_MAX_TRIANGLES * 9];
@@ -71,6 +96,7 @@ static float sFigureNormals[SM64_GEO_MAX_TRIANGLES * 9];
 static float sFigureColors[SM64_GEO_MAX_TRIANGLES * 9];
 static float sFigureUvs[SM64_GEO_MAX_TRIANGLES * 6];
 static struct SM64MarioGeometryBuffers sFigureGeometry = { sFigurePositions, sFigureNormals, sFigureColors, sFigureUvs };
+static PeerMario sPeers[PEER_MARIO_MAX];
 
 static bool IsLibraryReady(void) {
     return sAtlas != NULL;
@@ -109,6 +135,7 @@ static Vec3f ToGameUnits(const float* marioPosition) {
 static void TickMario(const struct SM64MarioInputs* inputs) {
     sBody.geometry.numTrianglesUsed = 0;
     sm64_mario_tick(sBody.id, inputs, &sBody.state, &sBody.geometry);
+    sBody.frameParticles |= sBody.state.particleFlags;
 }
 
 // A zero camera vector would divide by zero inside libsm64.
@@ -128,7 +155,7 @@ static void DeleteMario(void) {
     sBody.geometry.numTrianglesUsed = 0;
     sBody.wasParked = false;
     MarioSurfaces_ClearActorColliders();
-    MarioPoses_Reset();
+    MarioPoses_Reset(&sBody.pose);
 }
 
 // Mario keeps SM64's eight segments; they show Link's share of his hearts, so a hit costs as much as it costs Link.
@@ -288,7 +315,7 @@ static void DriveMario(PlayState* play, Player* player) {
     const float water = MarioSurfaces_GetWaterLevel(play, player->actor.world.pos.x, player->actor.world.pos.z);
 
     if (sBody.wasParked) {
-        MarioPoses_Reset();
+        MarioPoses_Reset(&sBody.pose);
         sBody.wasParked = false;
     }
     RefreshSurfaces(play);
@@ -308,7 +335,7 @@ static void ParkOnPlayer(Player* player) {
                             position->z * MARIO_WORLD_SCALE);
     sm64_set_mario_faceangle(sBody.id, player->actor.shape.rot.y / MARIO_BINANG_PER_RADIAN);
     sBody.pendingTicks = 0.0f;
-    MarioPoses_Follow(player, sBody.id, &sBody.geometry);
+    MarioPoses_Follow(&sBody.pose, player, sBody.id, &sBody.geometry);
     sBody.state.position[0] = position->x * MARIO_WORLD_SCALE;
     sBody.state.position[1] = position->y * MARIO_WORLD_SCALE;
     sBody.state.position[2] = position->z * MARIO_WORLD_SCALE;
@@ -336,6 +363,19 @@ void MarioBody_Enter(PlayState* play, Player* player) {
 
 void MarioBody_Exit(PlayState* play, Player* player) {
     DeleteMario();
+    MarioNet_Withdraw();
+}
+
+// What this frame shows goes to the peers, and the particles it spawned appear here.
+static void ShareShownPose(PlayState* play, Player* player) {
+    const bool isParked = sBody.wasParked;
+    const int16_t animation = isParked ? sBody.pose.marioAnimation : (int16_t)sBody.state.animID;
+    const int16_t frame = isParked ? sBody.pose.shownFrame : sBody.state.animFrame;
+
+    MarioParticles_Follow(player, player->actor.world.pos, player->actor.shape.rot.y);
+    MarioParticles_Emit(play, player, player->actor.world.pos, player->actor.shape.rot.y, sBody.frameParticles);
+    MarioNet_Publish(animation, frame, sBody.state.flags, sBody.frameParticles);
+    sBody.frameParticles = 0;
 }
 
 void MarioBody_Update(PlayState* play, Player* player) {
@@ -347,6 +387,7 @@ void MarioBody_Update(PlayState* play, Player* player) {
     } else if (MarioButtons_Update(play)) {
         DriveMario(play, player);
     }
+    ShareShownPose(play, player);
     MarioAudio_Refill();
 }
 
@@ -366,19 +407,164 @@ static void PlaceLinkBodyParts(Player* player) {
     player->actor.focus.pos = player->bodyPartsPos[PLAYER_BODYPART_HEAD];
 }
 
+// The player's color in the network room, for his cap and shirt; NULL outside a room.
+static const Color_RGB8* GetClothColor(Player* player, Color_RGB8* color) {
+    if (!SOH_MOD_API_HAS(sApi, GetNetPlayerColor) || !sApi->GetNetPlayerColor(&player->actor, color)) {
+        return NULL;
+    }
+    return color;
+}
+
+static bool AllocatePeerGeometry(PeerMario* peer) {
+    if (peer->geometry.position != NULL) {
+        return true;
+    }
+    peer->geometry.position = malloc(sizeof(sPositions));
+    peer->geometry.normal = malloc(sizeof(sNormals));
+    peer->geometry.color = malloc(sizeof(sColors));
+    peer->geometry.uv = malloc(sizeof(sUvs));
+    if (peer->geometry.position == NULL || peer->geometry.normal == NULL || peer->geometry.color == NULL ||
+        peer->geometry.uv == NULL) {
+        free(peer->geometry.position);
+        free(peer->geometry.normal);
+        free(peer->geometry.color);
+        free(peer->geometry.uv);
+        peer->geometry = (struct SM64MarioGeometryBuffers){ 0 };
+        return false;
+    }
+    return true;
+}
+
+static bool IsPeerStale(const PeerMario* peer, uint32_t frame) {
+    return !peer->isActive || frame - peer->lastPoseFrame > PEER_STALE_FRAMES;
+}
+
+static PeerMario* ClaimPeerMario(PlayState* play, Player* player) {
+    PeerMario* stale = NULL;
+
+    for (int32_t index = 0; index < PEER_MARIO_MAX; index++) {
+        PeerMario* peer = &sPeers[index];
+
+        if (peer->isActive && peer->player == player) {
+            return peer;
+        }
+        if (stale == NULL && IsPeerStale(peer, play->state.frames)) {
+            stale = peer;
+        }
+    }
+    if (stale == NULL || !AllocatePeerGeometry(stale)) {
+        return NULL;
+    }
+    if (stale->isActive) {
+        sm64_mario_delete(stale->id);
+        stale->isActive = false;
+    }
+
+    const Vec3f* position = &player->actor.world.pos;
+
+    stale->id = sm64_mario_create_puppet(position->x * MARIO_WORLD_SCALE, position->y * MARIO_WORLD_SCALE,
+                                         position->z * MARIO_WORLD_SCALE);
+    if (stale->id == NO_MARIO) {
+        return NULL;
+    }
+    stale->isActive = true;
+    stale->player = player;
+    stale->lastPoseFrame = play->state.frames;
+    stale->hasNetPose = false;
+    stale->animation = -1;
+    MarioPoses_Reset(&stale->pose);
+    return stale;
+}
+
+static float GetSm64FramesPerGameFrame(void) {
+    const int32_t updateRate = (R_UPDATE_RATE > 0) ? R_UPDATE_RATE : 3;
+
+    return SM64_FRAMES_PER_SECOND * updateRate / GAME_VIS_PER_SECOND;
+}
+
+// The peer's clip and frame as he sent them, played on until his next pose arrives.
+static void PoseFromNet(PlayState* play, PeerMario* peer, Player* player, const MarioNetPose* pose) {
+    if (pose->animation != peer->animation || pose->frame != peer->sentFrame) {
+        peer->animation = pose->animation;
+        peer->sentFrame = pose->frame;
+        peer->sentGameFrame = play->state.frames;
+    }
+    if (!peer->hasNetPose) {
+        peer->hasNetPose = true;
+        peer->particleSerial = pose->particleSerial;
+    } else if (pose->particleSerial != peer->particleSerial) {
+        peer->particleSerial = pose->particleSerial;
+        MarioParticles_Emit(play, player, player->actor.world.pos, player->actor.shape.rot.y, pose->particleFlags);
+    }
+    peer->capFlags = pose->capFlags;
+
+    const uint32_t elapsed = MIN(play->state.frames - peer->sentGameFrame, PEER_EXTRAPOLATE_FRAMES);
+    const int16_t frameCount = sm64_get_animation_frame_count(pose->animation);
+    int16_t frame = (int16_t)(pose->frame + elapsed * GetSm64FramesPerGameFrame());
+
+    if (frameCount > 0) {
+        frame %= frameCount;
+    }
+    sm64_set_mario_animation(peer->id, pose->animation);
+    sm64_set_mario_anim_frame(peer->id, frame);
+    sm64_set_mario_state(peer->id, pose->capFlags);
+    peer->geometry.numTrianglesUsed = 0;
+    sm64_mario_tick_puppet(peer->id, &peer->geometry);
+}
+
+// Without the peer's pose (his mod is older, or the room has not delivered it yet) he idles, walks or runs.
+static void PoseFromMotion(PeerMario* peer, Player* player) {
+    peer->capFlags = FIGURE_CAP_ON_HEAD;
+    sm64_set_mario_state(peer->id, FIGURE_CAP_ON_HEAD);
+    MarioPoses_FollowMotion(&peer->pose, player, peer->id, &peer->geometry);
+}
+
+// A peer's Mario is a puppet standing on his Link, posed by what the peer's own Mario shows.
+static void DrawPeerMario(PlayState* play, Player* player) {
+    PeerMario* peer = InitLibraryOnce() ? ClaimPeerMario(play, player) : NULL;
+
+    if (peer == NULL) {
+        return;
+    }
+    MarioParticles_Follow(player, player->actor.world.pos, player->actor.shape.rot.y);
+    if (peer->lastPoseFrame != play->state.frames || peer->geometry.numTrianglesUsed == 0) {
+        const Vec3f* position = &player->actor.world.pos;
+        MarioNetPose pose;
+
+        sm64_set_mario_position(peer->id, position->x * MARIO_WORLD_SCALE, position->y * MARIO_WORLD_SCALE,
+                                position->z * MARIO_WORLD_SCALE);
+        sm64_set_mario_faceangle(peer->id, player->actor.shape.rot.y / MARIO_BINANG_PER_RADIAN);
+        if (MarioNet_ReadPeer(player, &pose)) {
+            PoseFromNet(play, peer, player, &pose);
+        } else {
+            PoseFromMotion(peer, player);
+        }
+        peer->lastPoseFrame = play->state.frames;
+    }
+
+    Color_RGB8 clothColor;
+
+    MarioRender_DrawMesh(play, &peer->geometry, (Vec3f){ 0.0f, 0.0f, 0.0f }, peer->capFlags,
+                         GetClothColor(player, &clothColor));
+}
+
 // The mesh follows Link: when the tick was skipped it still sits where Mario last stood.
 void MarioBody_Draw(PlayState* play, Player* player) {
-    const Vec3f marioPosition = ToGameUnits(sBody.state.position);
-    Vec3f offset;
-
     PlaceLinkBodyParts(player);
+    if (player != GET_PLAYER(play)) {
+        DrawPeerMario(play, player);
+        return;
+    }
     if (sBody.id == NO_MARIO) {
         return;
     }
-    offset.x = player->actor.world.pos.x - marioPosition.x;
-    offset.y = player->actor.world.pos.y - marioPosition.y;
-    offset.z = player->actor.world.pos.z - marioPosition.z;
-    MarioRender_DrawMesh(play, &sBody.geometry, offset, sBody.state.flags);
+
+    const Vec3f marioPosition = ToGameUnits(sBody.state.position);
+    const Vec3f offset = { player->actor.world.pos.x - marioPosition.x, player->actor.world.pos.y - marioPosition.y,
+                           player->actor.world.pos.z - marioPosition.z };
+    Color_RGB8 clothColor;
+
+    MarioRender_DrawMesh(play, &sBody.geometry, offset, sBody.state.flags, GetClothColor(player, &clothColor));
     MarioSurfaces_CaptureActorColliders(play);
 }
 

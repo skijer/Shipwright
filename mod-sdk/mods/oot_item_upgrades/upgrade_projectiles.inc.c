@@ -341,14 +341,16 @@ static void ThrowAxe(Player* p, PlayState* play) {
     } else if (p->actionFunc == AxeAimAction)
         func_80839FFC(p, play);
 }
-void ArmsHook_Shoot(ArmsHook*, PlayState*);
-void ArmsHook_Wait(ArmsHook*, PlayState*);
+__declspec(dllimport) void ArmsHook_Shoot(ArmsHook*, PlayState*);
+__declspec(dllimport) void ArmsHook_Wait(ArmsHook*, PlayState*);
 static Actor* sHookActor;
 static bool sHookFlying;
+static bool sHookReeling;
 static Vec3f sHookLast;
 static void ResetProjectiles(void) {
     sHookActor = NULL;
     sHookFlying = false;
+    sHookReeling = false;
     sThrownAxe = NULL;
     sAxeAiming = false;
     Z64Aiming_Drop();
@@ -385,6 +387,26 @@ static void ClampPullToWalls(PlayState* play, Player* player) {
     velocity->z *= scale;
 }
 
+// Only while the hook reels back to Link: once it latches on and pulls him, its frame delta is the target's own
+// motion, and repeating it would drag the target along.
+static void RepeatReelStep(ArmsHook* hook, Player* player) {
+    Actor* a = &hook->actor;
+    Vec3f delta = { a->world.pos.x - sHookLast.x, a->world.pos.y - sHookLast.y, a->world.pos.z - sHookLast.z };
+    float step = sqrtf(SQ(delta.x) + SQ(delta.y) + SQ(delta.z));
+    if (step >= Math_Vec3f_DistXYZ(&a->world.pos, &player->actor.world.pos)) {
+        return;
+    }
+    a->world.pos.x += delta.x;
+    a->world.pos.y += delta.y;
+    a->world.pos.z += delta.z;
+    Actor* grabbed = hook->grabbed;
+    if (grabbed && grabbed->update && grabbed->id != ACTOR_BG_SPOT06_OBJECTS) {
+        grabbed->world.pos.x += delta.x;
+        grabbed->world.pos.y += delta.y;
+        grabbed->world.pos.z += delta.z;
+    }
+}
+
 static void UpdateActor(void* ref) {
     Actor* a = (Actor*)ref;
     if (!gPlayState)
@@ -400,34 +422,25 @@ static void UpdateActor(void* ref) {
     if (sHookActor != a) {
         sHookActor = a;
         sHookFlying = false;
+        sHookReeling = false;
         sHookLast = a->world.pos;
     }
     if (flying && !sHookFlying) {
         Actor_SetProjectileSpeed(a, 40.0f);
         h->timer = 26 * CVarGetFloat("gCheats.HookshotReachMultiplier", 1.0f);
     }
-    if (flying && sHookFlying && h->timer <= 0) {
-        Vec3f delta = { a->world.pos.x - sHookLast.x, a->world.pos.y - sHookLast.y, a->world.pos.z - sHookLast.z };
-        float step = sqrtf(SQ(delta.x) + SQ(delta.y) + SQ(delta.z));
-        float remaining = Math_Vec3f_DistXYZ(&a->world.pos, &p->actor.world.pos);
-        if (step < remaining) {
-            a->world.pos.x += delta.x;
-            a->world.pos.y += delta.y;
-            a->world.pos.z += delta.z;
-            if (h->grabbed && h->grabbed->update && h->grabbed->id != ACTOR_BG_SPOT06_OBJECTS) {
-                h->grabbed->world.pos.x += delta.x;
-                h->grabbed->world.pos.y += delta.y;
-                h->grabbed->world.pos.z += delta.z;
-            }
-        }
-        if (p->actor.parent == a) {
-            p->actor.velocity.x *= 2;
-            p->actor.velocity.y *= 2;
-            p->actor.velocity.z *= 2;
-            ClampPullToWalls(gPlayState, p);
-        }
+    bool returning = flying && h->timer <= 0;
+    if (returning && sHookReeling) {
+        RepeatReelStep(h, p);
+    }
+    if (returning && sHookFlying && p->actor.parent == a) {
+        p->actor.velocity.x *= 2;
+        p->actor.velocity.y *= 2;
+        p->actor.velocity.z *= 2;
+        ClampPullToWalls(gPlayState, p);
     }
     sHookFlying = flying;
+    sHookReeling = returning && a->child == NULL;
     sHookLast = a->world.pos;
 }
 static void Update(void) {

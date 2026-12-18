@@ -2312,6 +2312,7 @@ static void RegisterGekko(void) {
     gekko.soulModel.limbCount = GEKKO_LIMB_MAX;
     gekko.soulModel.scale = 0.006f;
     gekko.logicKill = Gekko_CanKillInLogic;
+    gekko.dropOnKill = 1;
     if (sApi->RegisterActor(&gekko) < 0) {
         sApi->Log("Could not register " GEKKO_KEY);
     }

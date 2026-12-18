@@ -897,6 +897,7 @@ static void RegisterKeeta(void) {
     keeta.soulModel.limbCount = KEETA_LIMB_MAX;
     keeta.soulModel.scale = 0.01f;
     keeta.logicKill = Keeta_CanKillInLogic;
+    keeta.dropOnKill = 1;
     if (sApi->RegisterActor(&keeta) < 0) {
         sApi->Log("Could not register " KEETA_KEY);
     }

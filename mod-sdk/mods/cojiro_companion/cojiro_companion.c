@@ -21,9 +21,19 @@ s32 Player_UpperAction_CarryActor(Player*, PlayState*);
 #define COJIRO_KEY "nei.equip.cojiro"
 #define COJIRO_REWARD "nei.cojiro.trade_reward"
 #define COJIRO_RECOVERY 400
+#define FOLLOW_GAP 18.0f
+#define FOLLOW_RESUME_GAP 80.0f
+#define FOLLOW_SETTLE_GAP 30.0f
+#define FOLLOW_BACK_OFF_GAP 10.0f
+#define FOLLOW_YIELD_LOOKAHEAD 70.0f
+#define FOLLOW_SIDESTEP_DISTANCE 60.0f
+#define WANDER_SPREAD 40.0f
+#define WANDER_ARC 0x6000
+#define PLAYER_WALKING_SPEED 1.5f
 typedef struct {
     EnNiw niw;
     u8 hits, invulnerable, controlled, held;
+    bool isCatchingUp;
     Input input;
     s16 cameraYaw;
     s16 voiceTimer, flapTimer, stepTimer, wanderTimer, fleeTimer;
@@ -113,6 +123,8 @@ static void InitActor(Actor* actor, PlayState* play) {
                        self->niw.jointTable, self->niw.morphTable, 16);
     Collider_InitCylinder(play, &self->niw.collider);
     Collider_SetCylinder(play, &self->niw.collider, actor, &sCollider);
+    // Massless: OC then moves only Cojiro when he touches Link, so he can never shove him.
+    actor->colChkInfo.mass = 0;
     sCojiro = self;
     Actor_UpdateBgCheckInfo(play, actor, 18, 13, 0, 5);
     Actor_SetFocus(actor, 18);
@@ -159,43 +171,105 @@ static void Animate(Cojiro* self, PlayState* play) {
         self->flapTimer = 7;
     }
 }
+static f32 GetBodyRadii(Cojiro* self, Player* player) {
+    return self->niw.collider.dim.radius + player->cylinder.dim.radius;
+}
+
+static f32 GetClearanceToPlayer(Cojiro* self, Player* player) {
+    return Actor_WorldDistXZToActor(&self->niw.actor, &player->actor) - GetBodyRadii(self, player);
+}
+
+static bool GetSidestepGoal(Cojiro* self, Player* player, Vec3f* goal) {
+    if (player->actor.speedXZ < PLAYER_WALKING_SPEED) {
+        return false;
+    }
+    Actor* actor = &self->niw.actor;
+    s16 heading = player->actor.world.rot.y;
+    f32 dx = actor->world.pos.x - player->actor.world.pos.x;
+    f32 dz = actor->world.pos.z - player->actor.world.pos.z;
+    f32 ahead = dx * Math_SinS(heading) + dz * Math_CosS(heading);
+    f32 side = dx * Math_CosS(heading) - dz * Math_SinS(heading);
+    f32 pathHalfWidth = GetBodyRadii(self, player) + FOLLOW_GAP;
+    if (ahead <= 0 || ahead > pathHalfWidth + FOLLOW_YIELD_LOOKAHEAD || fabsf(side) >= pathHalfWidth) {
+        return false;
+    }
+    f32 step = side >= 0 ? FOLLOW_SIDESTEP_DISTANCE : -FOLLOW_SIDESTEP_DISTANCE;
+    *goal = actor->world.pos;
+    goal->x += Math_CosS(heading) * step;
+    goal->z -= Math_SinS(heading) * step;
+    return true;
+}
+
+static void PickWanderSpot(Cojiro* self, Player* player) {
+    self->wanderTimer = 45 + (s16)Rand_ZeroFloat(55);
+    s16 angle = player->actor.shape.rot.y + 0x8000 + (s16)Rand_CenteredFloat(WANDER_ARC);
+    f32 radius = GetBodyRadii(self, player) + FOLLOW_GAP + Rand_ZeroFloat(WANDER_SPREAD);
+    self->wander = (Vec3f){ player->actor.world.pos.x + Math_SinS(angle) * radius, player->actor.world.pos.y,
+                            player->actor.world.pos.z + Math_CosS(angle) * radius };
+}
+
+static f32 Wander(Cojiro* self, Player* player, s16* yaw) {
+    Actor* actor = &self->niw.actor;
+    if (self->wanderTimer > 0) {
+        --self->wanderTimer;
+    } else {
+        PickWanderSpot(self, player);
+    }
+    if (self->wanderTimer <= 25 || Math_Vec3f_DistXZ(&actor->world.pos, &self->wander) <= 12) {
+        return 0;
+    }
+    *yaw = Math_Vec3f_Yaw(&actor->world.pos, &self->wander);
+    return 3;
+}
+
+static f32 ChooseFollowMove(Cojiro* self, Player* player, s16* yaw) {
+    Actor* actor = &self->niw.actor;
+    if (self->fleeTimer > 0) {
+        --self->fleeTimer;
+        *yaw = actor->yawTowardsPlayer + 0x8000;
+        return 6;
+    }
+    Vec3f goal;
+    if (GetSidestepGoal(self, player, &goal)) {
+        self->isCatchingUp = false;
+        self->wanderTimer = 0;
+        *yaw = Math_Vec3f_Yaw(&actor->world.pos, &goal);
+        return 6;
+    }
+    f32 clearance = GetClearanceToPlayer(self, player);
+    if (clearance < FOLLOW_BACK_OFF_GAP) {
+        self->isCatchingUp = false;
+        self->wanderTimer = 0;
+        *yaw = actor->yawTowardsPlayer + 0x8000;
+        return 3;
+    }
+    if (clearance > FOLLOW_RESUME_GAP) {
+        self->isCatchingUp = true;
+    } else if (clearance <= FOLLOW_SETTLE_GAP) {
+        self->isCatchingUp = false;
+    }
+    if (!self->isCatchingUp) {
+        return Wander(self, player, yaw);
+    }
+    self->wanderTimer = 0;
+    *yaw = actor->yawTowardsPlayer;
+    return MIN(8, MAX(1.5f, (clearance - FOLLOW_GAP) * .12f));
+}
+
 static void Follow(Cojiro* self, PlayState* play) {
     Actor* actor = &self->niw.actor;
     Player* p = GET_PLAYER(play);
-    f32 distance = Actor_WorldDistXZToActor(actor, &p->actor);
-    if (distance > 600 || fabsf(actor->world.pos.y - p->actor.world.pos.y) > 220 ||
+    if (Actor_WorldDistXZToActor(actor, &p->actor) > 600 || fabsf(actor->world.pos.y - p->actor.world.pos.y) > 220 ||
         (actor->bgCheckFlags & BGCHECKFLAG_WATER)) {
         Recall(self, play);
         self->wanderTimer = 0;
         return;
     }
-    if (self->stepTimer > 0)
+    if (self->stepTimer > 0) {
         --self->stepTimer;
-    f32 speed = 0;
-    s16 yaw = actor->world.rot.y;
-    if (self->fleeTimer > 0) {
-        --self->fleeTimer;
-        speed = 6;
-        yaw = actor->yawTowardsPlayer + 0x8000;
-    } else if (distance > 110) {
-        speed = MIN(8, (distance - 55) * .12f);
-        yaw = actor->yawTowardsPlayer;
-        self->wanderTimer = 0;
-    } else {
-        if (self->wanderTimer > 0)
-            --self->wanderTimer;
-        else {
-            self->wanderTimer = 45 + (s16)Rand_ZeroFloat(55);
-            s16 angle = (s16)Rand_CenteredFloat(65536);
-            f32 radius = 35 + Rand_ZeroFloat(55);
-            self->wander = (Vec3f){ p->actor.world.pos.x + Math_SinS(angle) * radius, p->actor.world.pos.y,
-                                    p->actor.world.pos.z + Math_CosS(angle) * radius };
-        }
-        if (self->wanderTimer > 25 && Math_Vec3f_DistXZ(&actor->world.pos, &self->wander) > 12) {
-            speed = 3;
-            yaw = Math_Vec3f_Yaw(&actor->world.pos, &self->wander);
-        }
     }
+    s16 yaw = actor->world.rot.y;
+    f32 speed = ChooseFollowMove(self, p, &yaw);
     Math_SmoothStepToS(&actor->world.rot.y, yaw, 3, 0x1400, 0x40);
     actor->shape.rot.y = actor->world.rot.y;
     Math_ApproachF(&actor->speedXZ, speed, .4f, 1.5f);
