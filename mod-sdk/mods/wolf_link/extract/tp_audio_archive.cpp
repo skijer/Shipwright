@@ -150,7 +150,7 @@ Instrument ParseInstrument(ByteView ibnk, uint32_t offset) {
     cursor += 4;
     for (uint32_t i = 0; i < regionCount && ibnk.Contains(cursor, 24); i++) {
         uint32_t velocityCount = LimitCount(ibnk.ReadU32(cursor + 4), MaxByteIdCount);
-        KeyRegion region;
+        KeyRegion region{};
         region.key = ibnk.ReadU8(cursor);
         region.waveId = static_cast<uint16_t>(ibnk.ReadU32(cursor + 12));
         region.volume = ibnk.ReadF32(cursor + 16);

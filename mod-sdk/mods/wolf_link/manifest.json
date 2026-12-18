@@ -9,5 +9,8 @@
     "permissions": [
         "files"
     ],
-    "display_name": "Shadow Crystal (Wolf Link)"
+    "display_name": "Shadow Crystal (Wolf Link)",
+    "vendored": [
+        "third_party"
+    ]
 }
