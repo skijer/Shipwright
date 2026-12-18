@@ -119,7 +119,8 @@ void Grotto_InitExitAndLoadLists(void) {
 // Fleet's override of RSK_SHUFFLE_GROTTO_ENTRANCES.
 static bool Grotto_IsRandomized(void) {
     return FleetRuntime_EntrancesEnabled() || Randomizer_GetSettingValue(RSK_SHUFFLE_GROTTO_ENTRANCES) ||
-           Randomizer_GetSettingValue(RSK_SHUFFLE_OVERWORLD_SPAWNS) || Randomizer_GetSettingValue(RSK_SHUFFLE_WARP_SONGS);
+           Randomizer_GetSettingValue(RSK_SHUFFLE_OVERWORLD_SPAWNS) ||
+           Randomizer_GetSettingValue(RSK_SHUFFLE_WARP_SONGS);
 }
 
 static bool Grotto_ShouldSetLastEntrance(void) {

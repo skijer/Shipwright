@@ -4257,5 +4257,15 @@ typedef enum {
     // - `*Player`
     VB_PLAYER_GRAB_LEDGE,
 
+    // Set to false to draw the part in your own style: put your display list in draw->displayList.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor`
+    // - `*ContainerStyleDraw` (part, style and set of the contents)
+    VB_DRAW_CONTAINER_STYLE,
+
     VB_MOD_BASE = 10000
 } GIVanillaBehavior;

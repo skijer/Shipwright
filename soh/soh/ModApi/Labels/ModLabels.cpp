@@ -60,8 +60,9 @@ struct LabelState {
 std::map<std::string, QuestLabels> sQuestLabels;
 std::map<std::string, LabelState> sStateBeforeQuest;
 
-std::vector<std::string>* const kNameLists[7] = { &itemNamesEng,      &itemNamesGer,      &itemNamesFra, &questItemNamesEng,
-                                                  &questItemNamesGer, &questItemNamesFra, &sceneNames };
+std::vector<std::string>* const kNameLists[7] = { &itemNamesEng,      &itemNamesGer,      &itemNamesFra,
+                                                  &questItemNamesEng, &questItemNamesGer, &questItemNamesFra,
+                                                  &sceneNames };
 
 std::vector<std::string>* NamesFor(SOHLabelKind kind, int32_t language) {
     switch (kind) {

@@ -956,8 +956,7 @@ constexpr s32 kMostSoulLimbs = 64;
 
 // Segments outlive the frame in the shared interpreter, so they must point at memory no later frame reuses.
 // Four entries: enemy lists branch into an indexed render-mode table (Lizalfos takes entry 2).
-static Gfx sSoulEmptyDL[] = { gsSPEndDisplayList(), gsSPEndDisplayList(), gsSPEndDisplayList(),
-                              gsSPEndDisplayList() };
+static Gfx sSoulEmptyDL[] = { gsSPEndDisplayList(), gsSPEndDisplayList(), gsSPEndDisplayList(), gsSPEndDisplayList() };
 // The texture scale the Lizalfos actor's list starts with.
 static Gfx sSoulTextureScaleDL[] = { gsSPTexture(0x0A00, 0x0A00, 0, G_TX_RENDERTILE, G_ON), gsSPEndDisplayList() };
 
@@ -1092,12 +1091,9 @@ struct EnemySoulDraw {
 };
 
 const EnemySoulDraw kEnemySoulDraws[] = {
-    { RG_SOUL_ENEMY_DARK_LINK, DrawDarkLinkSoul },
-    { RG_SOUL_ENEMY_FREEZARD, DrawFreezardSoul },
-    { RG_SOUL_ENEMY_LIKE_LIKE, DrawLikeLikeSoul },
-    { RG_SOUL_ENEMY_PARASITIC_TENTACLE, DrawTentacleSoul },
-    { RG_SOUL_ENEMY_SHABOM, DrawShabomSoul },
-    { RG_SOUL_ENEMY_SPIKE, DrawSpikeSoul },
+    { RG_SOUL_ENEMY_DARK_LINK, DrawDarkLinkSoul }, { RG_SOUL_ENEMY_FREEZARD, DrawFreezardSoul },
+    { RG_SOUL_ENEMY_LIKE_LIKE, DrawLikeLikeSoul }, { RG_SOUL_ENEMY_PARASITIC_TENTACLE, DrawTentacleSoul },
+    { RG_SOUL_ENEMY_SHABOM, DrawShabomSoul },      { RG_SOUL_ENEMY_SPIKE, DrawSpikeSoul },
 };
 
 // Each enemy soul shows its enemy, as Majora's Mask souls do. Enemies without a skeleton keep the skull.
@@ -1121,8 +1117,7 @@ const EnemySoulModel kEnemySoulModels[] = {
     { RG_SOUL_ENEMY_MAD_SCRUB, gDekuNutsSkel, gDekuNutsStandAnim, false, 0.01f },
     { RG_SOUL_ENEMY_OCTOROK, gOctorokSkel, gOctorokAppearAnim, false, 0.01f },
     { RG_SOUL_ENEMY_PEAHAT, gPeehatSkel, gPeehatRisingAnim, false, 0.005f },
-    { RG_SOUL_ENEMY_LIZALFOS, gZfLizalfosSkel, gZfCryingAnim, false, 0.012f, sSoulTextureScaleDL,
-      D_80116280 + 2 },
+    { RG_SOUL_ENEMY_LIZALFOS, gZfLizalfosSkel, gZfCryingAnim, false, 0.012f, sSoulTextureScaleDL, D_80116280 + 2 },
     { RG_SOUL_ENEMY_POE, gPoeSkel, gPoeFloatAnim, false, 0.01f, D_80116280 + 2 },
     { RG_SOUL_ENEMY_REDEAD, gRedeadSkel, gGibdoRedeadIdleAnim, true, 0.01f },
     { RG_SOUL_ENEMY_SHELLBLADE, object_sb_Skel_002BF0, object_sb_Anim_000194, true, 0.006f },
@@ -1211,8 +1206,8 @@ static bool DrawEnemySoulModel(PlayState* play, const EnemySoulModel& model) {
         gSPSegment(POLY_OPA_DISP++, segment, (uintptr_t)sSoulEmptyDL);
     }
     if (model.isFlex) {
-        SkelAnime_DrawFlexOpa(play, pose.skelAnime.skeleton, pose.skelAnime.jointTable, pose.skelAnime.dListCount,
-                              NULL, NULL, NULL);
+        SkelAnime_DrawFlexOpa(play, pose.skelAnime.skeleton, pose.skelAnime.jointTable, pose.skelAnime.dListCount, NULL,
+                              NULL, NULL);
     } else {
         SkelAnime_DrawSkeletonOpa(play, &pose.skelAnime, NULL, NULL, NULL);
     }

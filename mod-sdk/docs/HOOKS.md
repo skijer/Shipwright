@@ -121,6 +121,21 @@ samples at full scale; the host applies the game's volume slider for the group, 
 and mixes you in. Touch nothing else there: no CVars, no game state, no allocation. Hand data to it from the game
 thread through atomics.
 
+Music of your own usually wants the game's background music out of the way while it plays:
+
+```c
+if (SOH_MOD_API_HAS(sApi, RequestMusicDuck)) {
+    sApi->RequestMusicDuck("yourname.theme", 0.0f, 0.5f); // volume 0..1 (an amplitude), fade in seconds
+}
+sApi->ReleaseMusicDuck("yourname.theme", 0.5f);           // fades back to full and forgets the owner
+```
+
+From the game thread. The duck lowers the BGM and sub-BGM sequence players only; fanfares and sound effects keep
+playing. The player's music sliders still apply on top, and so do the game's own fades (pause menu, ocarina).
+Several owners combine to the lowest volume; asking again with the same owner moves its fade from where it is. A
+duck lasts across scene changes until you release it: release it wherever your music stops, including your own
+resets (form leaving, scene change). Closing the file ends every duck.
+
 ### Storage
 
 `StorageSet(mod, key, data, size)` / `StorageGet` / `StorageSetString` / `StorageGetString` / `StorageRemove`

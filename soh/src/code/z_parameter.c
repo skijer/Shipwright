@@ -4477,7 +4477,7 @@ const char* Interface_ResolveButtonIconPath(PlayState* play, u8 button) {
                                                       : SOH_ITEM_ICON_DPAD;
             iconPath = CustomItemRegistry_ResolveTexture(definition->key, surface);
         }
-    } else if (item < ITEM_CUSTOM) {
+    } else if (item < ARRAY_COUNT(gItemIcons)) {
         iconPath = gItemIcons[item];
     }
     GameInteractor_ExecuteOnInterfaceResolveButtonIcon(play, button, item, &iconPath);

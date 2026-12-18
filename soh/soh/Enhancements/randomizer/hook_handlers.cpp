@@ -3115,8 +3115,7 @@ static void RegisterShuffleEnemySouls() {
 
     COND_HOOK(OnActorResolveGrayscale, shouldRegister, GraySoullessEnemy);
 
-    bool removesSoulless =
-        shouldRegister && RAND_GET_OPTION(RSK_ENEMY_SOUL_BEHAVIOUR).Get() == ENEMY_SOUL_NO_SPAWN;
+    bool removesSoulless = shouldRegister && RAND_GET_OPTION(RSK_ENEMY_SOUL_BEHAVIOUR).Get() == ENEMY_SOUL_NO_SPAWN;
     COND_HOOK(OnActorInit, removesSoulless, RemoveSoullessEnemy);
 }
 

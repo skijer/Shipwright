@@ -13,6 +13,7 @@
 #include "soh/Enhancements/randomizer/EnemyPlacement.h"
 #include "soh/Enhancements/randomizer/draw.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
+#include "soh/Enhancements/randomizer/item_category_adj.h"
 #include "soh/ModApi/ModDungeons/DungeonRegistry.h"
 #include "soh/ModApi/RandoItems/RandoItems.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -151,6 +152,7 @@ void RegisterSoulItem(Soul& soul) {
     randomizer.structSize = sizeof(randomizer);
     randomizer.flags = SOH_CUSTOM_ITEM_RANDO_ADVANCEMENT;
     randomizer.type = SOH_CUSTOM_ITEM_TYPE_ITEM;
+    randomizer.containerStyle = CONTAINER_STYLE_SOUL;
     SOHCustomItemDefinition definition = {};
     definition.structSize = sizeof(definition);
     definition.key = soul.itemKey.c_str();
@@ -245,8 +247,9 @@ void EnemySouls_OnEnemyRegistered(const SOHActorDefinition* definition, SOHCusto
         return;
     }
     const uint8_t origin = HasGenericFields(definition) ? definition->enemyOrigin : SOH_ENEMY_ORIGIN_AUTO;
-    const SoulSource source = { enemy.soulKey, enemy.name, category, origin, ReadModel(definition),
-                                IsModelInMemory(definition) };
+    const SoulSource source = {
+        enemy.soulKey, enemy.name, category, origin, ReadModel(definition), IsModelInMemory(definition)
+    };
     enemy.soulCategory = RegisterCustomSoul(source);
 }
 

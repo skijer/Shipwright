@@ -57,14 +57,13 @@ extern "C" void EnWood02_RandomizerDraw(Actor* thisx, PlayState* play) {
         return;
     }
 
-    bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-    int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-    int isVanilla = !csmc || (requiresStoneAgony && !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY));
-
-    if (isVanilla) {
+    if (!Randomizer_IsContainerStyleShown()) {
         getItemCategory = ITEM_CATEGORY_JUNK;
     } else {
         treeItem = Rando::Context::GetInstance()->GetFinalGIEntry(treeIdentity->randomizerCheck, true, GI_NONE);
+        if (Randomizer_DrawModContainerMarker(thisx, CONTAINER_PART_TREE_MARKER, treeItem)) {
+            return;
+        }
         getItemCategory = Randomizer_AdjustItemCategory(treeItem);
     }
 

@@ -7,6 +7,7 @@
 #include "soh/Enhancements/randomizer/randomizer.h"
 #include "soh/Enhancements/randomizer/RCToRandInf.h"
 #include "soh/ShipInit.hpp"
+#include "item_category_adj.h"
 
 extern "C" {
 #include "src/overlays/actors/ovl_Obj_Comb/z_obj_comb.h"
@@ -119,11 +120,24 @@ void ObjComb_RandomizerUpdate(void* actor) {
                                    combActor->actor.home.rot.x;
 }
 
+static void ObjComb_DrawModStyle(Actor* actor, PlayState* play) {
+    const auto beehiveIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
+    const bool isCheckOpen = beehiveIdentity != nullptr && beehiveIdentity->randomizerCheck != RC_UNKNOWN_CHECK &&
+                             !Flags_GetRandomizerInf(beehiveIdentity->randomizerInf);
+    if (!isCheckOpen || !Randomizer_IsContainerStyleShown()) {
+        return;
+    }
+    GetItemEntry beehiveItem =
+        Rando::Context::GetInstance()->GetFinalGIEntry(beehiveIdentity->randomizerCheck, true, GI_NONE);
+    Randomizer_DrawModContainerMarker(actor, CONTAINER_PART_BEEHIVE_MARKER, beehiveItem);
+}
+
 void RegisterShuffleBeehives() {
     bool shouldRegister = IS_RANDO && RAND_GET_OPTION(RSK_SHUFFLE_BEEHIVES);
 
     COND_ID_HOOK(OnActorInit, ACTOR_OBJ_COMB, shouldRegister, ObjComb_RandomizerInit);
     COND_ID_HOOK(OnActorUpdate, ACTOR_OBJ_COMB, shouldRegister, ObjComb_RandomizerUpdate);
+    COND_ID_HOOK(OnActorDrawEnd, ACTOR_OBJ_COMB, shouldRegister, ObjComb_DrawModStyle);
 }
 
 static RegisterShipInitFunc registerShuffleBeehives(RegisterShuffleBeehives, { "IS_RANDO" });

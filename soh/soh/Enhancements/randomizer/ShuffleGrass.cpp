@@ -19,12 +19,19 @@ extern PlayState* gPlayState;
 
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 
+static bool IsBush(EnKusa* grassActor) {
+    return (grassActor->actor.params & 3) == 0;
+}
+
 void DrawTypeOfGrass(EnKusa* grassActor, Gfx* bushDList, Gfx* grassDList, PlayState* play) {
-    if ((grassActor->actor.params & 3) == 0) {
-        Gfx_DrawDListOpa(play, bushDList);
-    } else {
-        Gfx_DrawDListOpa(play, grassDList);
-    }
+    Gfx_DrawDListOpa(play, IsBush(grassActor) ? bushDList : grassDList);
+}
+
+static void DrawGrassInStyle(EnKusa* grassActor, GetItemEntry item, Gfx* bushDList, Gfx* grassDList, PlayState* play) {
+    const bool isBush = IsBush(grassActor);
+    const ContainerPart part = isBush ? CONTAINER_PART_BUSH : CONTAINER_PART_GRASS;
+    Gfx* hostDisplayList = isBush ? bushDList : grassDList;
+    Gfx_DrawDListOpa(play, Randomizer_GetContainerPartDL(&grassActor->actor, part, item, hostDisplayList));
 }
 
 extern "C" void EnKusa_RandomizerDraw(Actor* thisx, PlayState* play) {
@@ -39,38 +46,41 @@ extern "C" void EnKusa_RandomizerDraw(Actor* thisx, PlayState* play) {
 
     if (grassIdentity != nullptr && grassIdentity->randomizerCheck != RC_MAX &&
         Flags_GetRandomizerInf(grassIdentity->randomizerInf) == 0) {
-        bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-        int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-
-        if (csmc && (!requiresStoneAgony || (requiresStoneAgony && CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY)))) {
+        if (Randomizer_IsContainerStyleShown()) {
             auto itemEntry =
                 Rando::Context::GetInstance()->GetFinalGIEntry(grassIdentity->randomizerCheck, true, GI_NONE);
-            GetItemCategory getItemCategory = Randomizer_AdjustItemCategory(itemEntry);
 
-            switch (getItemCategory) {
+            switch (Randomizer_AdjustItemCategory(itemEntry)) {
                 case ITEM_CATEGORY_JUNK:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushJunkDL, (Gfx*)gRandoCuttableGrassJunkDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushJunkDL, (Gfx*)gRandoCuttableGrassJunkDL,
+                                     play);
                     break;
                 case ITEM_CATEGORY_LESSER:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushMinorDL, (Gfx*)gRandoCuttableGrassMinorDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushMinorDL, (Gfx*)gRandoCuttableGrassMinorDL,
+                                     play);
                     break;
                 case ITEM_CATEGORY_HEALTH:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushHeartDL, (Gfx*)gRandoCuttableGrassHeartDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushHeartDL, (Gfx*)gRandoCuttableGrassHeartDL,
+                                     play);
                     break;
                 case ITEM_CATEGORY_BOSS_KEY:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushBossKeyDL, (Gfx*)gRandoCuttableGrassBossKeyDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushBossKeyDL,
+                                     (Gfx*)gRandoCuttableGrassBossKeyDL, play);
                     break;
                 case ITEM_CATEGORY_SMALL_KEY:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushSmallKeyDL, (Gfx*)gRandoCuttableGrassSmallKeyDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushSmallKeyDL,
+                                     (Gfx*)gRandoCuttableGrassSmallKeyDL, play);
                     break;
                 case ITEM_CATEGORY_SKULLTULA_TOKEN:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushTokenDL, (Gfx*)gRandoCuttableGrassTokenDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushTokenDL, (Gfx*)gRandoCuttableGrassTokenDL,
+                                     play);
                     break;
                 case ITEM_CATEGORY_MAJOR:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushMajorDL, (Gfx*)gRandoCuttableGrassMajorDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushMajorDL, (Gfx*)gRandoCuttableGrassMajorDL,
+                                     play);
                     break;
                 default:
-                    DrawTypeOfGrass(grassActor, (Gfx*)gRandoBushDL, (Gfx*)gRandoCuttableGrassDL, play);
+                    DrawGrassInStyle(grassActor, itemEntry, (Gfx*)gRandoBushDL, (Gfx*)gRandoCuttableGrassDL, play);
                     break;
             }
         } else {

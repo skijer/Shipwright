@@ -635,6 +635,10 @@ void EnBox_UpdateTexture(EnBox* this, PlayState* play) {
                 this->boxLidDL = EnBox_LoadChestDL(gChestLidJunkDL, gTreasureChestChestSideAndLidDL);
                 break;
         }
+        this->boxBodyDL =
+            Randomizer_GetContainerPartDL(&this->dyna.actor, CONTAINER_PART_CHEST_BODY, chestItem, this->boxBodyDL);
+        this->boxLidDL =
+            Randomizer_GetContainerPartDL(&this->dyna.actor, CONTAINER_PART_CHEST_LID, chestItem, this->boxLidDL);
     } else {
         if (this->type != ENBOX_TYPE_DECORATED_BIG) {
             this->boxBodyDL = EnBox_LoadChestDL(gTreasureChestChestFrontDL, NULL);

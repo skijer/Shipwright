@@ -3334,7 +3334,7 @@ void BossVa_BariPostLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s*
 // The core is one round body, so the glow is a cluster of orbs around its center.
 static void BossVa_DrawSuperHitGlow(BossVa* this, PlayState* play) {
     static const Vec3f sOffsets[] = {
-        { 0.0f, 0.0f, 0.0f },  { 38.0f, 0.0f, 0.0f }, { -38.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 38.0f },
+        { 0.0f, 0.0f, 0.0f },   { 38.0f, 0.0f, 0.0f }, { -38.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 38.0f },
         { 0.0f, 0.0f, -38.0f }, { 0.0f, 38.0f, 0.0f }, { 0.0f, -38.0f, 0.0f },
     };
     Vec3f anchors[ARRAY_COUNT(sOffsets)];

@@ -81,6 +81,11 @@ void BgIceShelter_RandomizerDrawSetup(void* actor) {
 
     GetItemEntry redIceItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(redIceIdentity->randomizerCheck, true, GI_NONE);
+    const bool isModStyled = !isNotCMC && Randomizer_GetContainerPartDL(redIceActor, CONTAINER_PART_RED_ICE_MARKER,
+                                                                        redIceItem, nullptr) != nullptr;
+    if (isModStyled) {
+        return;
+    }
     getItemCategory = Randomizer_AdjustItemCategory(redIceItem);
 
     if (isNotCMC) {
@@ -90,6 +95,19 @@ void BgIceShelter_RandomizerDrawSetup(void* actor) {
     secColor = Randomizer_GetParticleCMCColor(getItemCategory, COLOR_SECONDARY);
     envColor = Randomizer_GetParticleCMCColor(getItemCategory, COLOR_FLARE);
     BgIceShelter_RandomizerDraw(redIceActor, &primColor, &secColor, &envColor);
+}
+
+static void BgIceShelter_DrawModStyle(Actor* redIceActor, PlayState* play) {
+    if (!BgIceShelter_RandomizerHoldsItem(redIceActor) || !Randomizer_IsContainerStyleShown()) {
+        return;
+    }
+    const auto redIceIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(redIceActor);
+    if (redIceIdentity == nullptr) {
+        return;
+    }
+    GetItemEntry redIceItem =
+        Rando::Context::GetInstance()->GetFinalGIEntry(redIceIdentity->randomizerCheck, true, GI_NONE);
+    Randomizer_DrawModContainerMarker(redIceActor, CONTAINER_PART_RED_ICE_MARKER, redIceItem);
 }
 
 void BgIceShelter_RandomizerSpawnCollectible(Actor* actor) {
@@ -169,6 +187,7 @@ void RegisterShuffleRedIce() {
 
     // Draw particle effect to indicate a randomized item
     COND_ID_HOOK(OnActorUpdate, ACTOR_BG_ICE_SHELTER, shouldRegister, BgIceShelter_RandomizerDrawSetup);
+    COND_ID_HOOK(OnActorDrawEnd, ACTOR_BG_ICE_SHELTER, shouldRegister, BgIceShelter_DrawModStyle);
 
     // Collect item for melting red ice
     COND_VB_SHOULD(VB_RED_ICE_DROP_ITEM, shouldRegister, {

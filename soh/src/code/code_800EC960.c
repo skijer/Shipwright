@@ -5,6 +5,7 @@
 #include "soh/Enhancements/audio/AudioEditor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
+#include "soh/ModApi/Forms/FormRegistry.h"
 #include "soh/Enhancements/savestate_serialize.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -903,6 +904,8 @@ u32 sOcarinaFlags = 0;
 static u32 sPlaybackNoteTimer = 0;
 static u16 sPlaybackNotePos = 0;
 static u16 sPlaybackStaffPos = 0;
+// SoH: the note sounding is the worn form's voice, not the ocarina.
+static bool sIsNoteSungByForm = false;
 u16 sPrevOcarinaWithMusicStaffFlags = 0;
 static u8 sPlaybackPitch = OCARINA_PITCH_NONE; // Pitch + PitchFlags
 u8 sNotePlaybackVolume = 0;
@@ -1853,6 +1856,23 @@ void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
     }
 }
 
+static void AudioOcarina_StopNote(void) {
+    if (sIsNoteSungByForm) {
+        FormRegistry_SingOcarinaNote(OCARINA_PITCH_NONE, 1.0f);
+        sIsNoteSungByForm = false;
+    }
+    Audio_StopSfxById(NA_SE_OC_OCARINA);
+}
+
+static void AudioOcarina_StartNote(u8 pitch, f32* bendFreq, f32* volume) {
+    // Sets ocarina instrument Id to channelIndex io port 7, which is used
+    // as an index in seq 0 to get the true instrument Id
+    Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
+    // Sets pitch to io port 5
+    Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, pitch);
+    Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, bendFreq, volume, &gSfxDefaultReverb);
+}
+
 // This unused argument is used in Majora's Mask as a u8
 void AudioOcarina_PlayControllerInput(u8 unused) {
     u32 ocarinaBtnsHeld;
@@ -1953,17 +1973,13 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
         }
 
         // Processes new and valid notes
-        if ((sCurOcarinaPitch != OCARINA_PITCH_NONE) && (sPrevOcarinaPitch != sCurOcarinaPitch)) {
-            // Sets ocarina instrument Id to channelIndex io port 7, which is used
-            // as an index in seq 0 to get the true instrument Id
-            Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
-            // Sets pitch to io port 5
-            Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sCurOcarinaPitch);
-            Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq, &sRelativeOcarinaVolume,
-                                 &gSfxDefaultReverb);
+        if (FormRegistry_SingOcarinaNote(sCurOcarinaPitch, sCurOcarinaBendFreq)) {
+            sIsNoteSungByForm = sCurOcarinaPitch != OCARINA_PITCH_NONE;
+        } else if ((sCurOcarinaPitch != OCARINA_PITCH_NONE) && (sPrevOcarinaPitch != sCurOcarinaPitch)) {
+            AudioOcarina_StartNote(sCurOcarinaPitch, &sCurOcarinaBendFreq, &sRelativeOcarinaVolume);
         } else if ((sPrevOcarinaPitch != OCARINA_PITCH_NONE) && (sCurOcarinaPitch == OCARINA_PITCH_NONE)) {
             // Stops ocarina sound when transitioning from playing to not playing a note
-            Audio_StopSfxById(NA_SE_OC_OCARINA);
+            AudioOcarina_StopNote();
         }
 
         GameInteractor_ExecuteOnOcarinaNote(sCurOcarinaPitch, sCurOcarinaBendFreq, sOcarinaInstrumentId);
@@ -2007,7 +2023,7 @@ void AudioOcarina_SetInstrument(u8 ocarinaInstrumentId) {
         sOcarinaInputButtonStart = 0xFFFF;
 
         AudioOcarina_PlayControllerInput(false);
-        Audio_StopSfxById(NA_SE_OC_OCARINA);
+        AudioOcarina_StopNote();
         Audio_SetSfxBanksMute(0);
         sPlaybackState = 0;
         sPlaybackStaffPos = 0;
@@ -2028,7 +2044,7 @@ void AudioOcarina_SetInstrument(u8 ocarinaInstrumentId) {
 void AudioOcarina_SetPlaybackSong(s8 songIndexPlusOne, s8 playbackState) {
     if (songIndexPlusOne == 0) {
         sPlaybackState = 0;
-        Audio_StopSfxById(NA_SE_OC_OCARINA);
+        AudioOcarina_StopNote();
         return;
     }
 
@@ -2086,7 +2102,7 @@ void AudioOcarina_PlaybackSong(void) {
                     sPlaybackStaffPos = 0;
                     sPlaybackPitch = OCARINA_PITCH_NONE;
                 } else {
-                    Audio_StopSfxById(NA_SE_OC_OCARINA);
+                    AudioOcarina_StopNote();
                     GameInteractor_ExecuteOnOcarinaPlaybackNote(OCARINA_PITCH_NONE, 1.0f);
                 }
                 return;
@@ -2133,16 +2149,11 @@ void AudioOcarina_PlaybackSong(void) {
 
                 if (sPlaybackPitch != OCARINA_PITCH_NONE) {
                     sPlaybackStaffPos++;
-                    // Sets ocarina instrument Id to channelIndex io port 7, which is used
-                    // as an index in seq 0 to get the true instrument Id
-                    Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
-                    // Sets sPlaybackPitch to channelIndex io port 5
-                    Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sPlaybackPitch & 0x3F);
-                    Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sRelativeNotePlaybackBend,
-                                         &sRelativeNotePlaybackVolume, &gSfxDefaultReverb);
+                    AudioOcarina_StartNote(sPlaybackPitch & 0x3F, &sRelativeNotePlaybackBend,
+                                           &sRelativeNotePlaybackVolume);
                     GameInteractor_ExecuteOnOcarinaPlaybackNote(sPlaybackPitch & 0x3F, sRelativeNotePlaybackBend);
                 } else {
-                    Audio_StopSfxById(NA_SE_OC_OCARINA);
+                    AudioOcarina_StopNote();
                     GameInteractor_ExecuteOnOcarinaPlaybackNote(OCARINA_PITCH_NONE, 1.0f);
                 }
             }
@@ -2456,6 +2467,95 @@ s32 AudioOcarina_MemoryGameNextNote(void) {
     return 0;
 }
 
+// SoH: a song the worn form sings in its own voice over its fanfare, after the song is played.
+typedef struct {
+    const OcarinaNote* notes;
+    u16 notePos;
+    s32 updatesToNextNote;
+    s32 prevTaskCnt;
+    u16 fanfareSeqId;
+    bool hasFanfareStarted;
+} FormSongVoice;
+static FormSongVoice sFormSongVoice;
+
+// SoH: when the ocarina melody of each warp song's fanfare comes in after its intro, in audio updates.
+static const s16 sWarpSongMelodyLeadIns[] = {
+    216, // OCARINA_SONG_MINUET
+    177, // OCARINA_SONG_BOLERO
+    240, // OCARINA_SONG_SERENADE
+    360, // OCARINA_SONG_REQUIEM
+    320, // OCARINA_SONG_NOCTURNE
+    240, // OCARINA_SONG_PRELUDE
+};
+#define WARP_SONG_MELODY_CHANNEL 5
+
+static void AudioOcarina_StopFormSongVoice(void) {
+    if (sFormSongVoice.notes != NULL) {
+        FormRegistry_SingSongNote(OCARINA_PITCH_NONE, 1.0f);
+        sFormSongVoice.notes = NULL;
+    }
+}
+
+/**
+ * SoH: plays a song's fanfare after the player plays it. A form with its own voice sings the melody: over a warp
+ * song's accompaniment, with the fanfare's ocarina muted, or alone where the fanfare is the melody alone.
+ */
+void AudioOcarina_PlaySongFanfare(u8 song, u16 fanfareSeqId) {
+    AudioOcarina_StopFormSongVoice();
+    if (!FormRegistry_HasSongVoice()) {
+        Audio_PlayFanfare(fanfareSeqId);
+        return;
+    }
+    sFormSongVoice = (FormSongVoice){ 0 };
+    sFormSongVoice.notes = sOcarinaSongNotes[song];
+    sFormSongVoice.prevTaskCnt = gAudioContext.totalTaskCnt;
+    sFormSongVoice.fanfareSeqId = NA_BGM_DISABLED;
+    if (song < ARRAY_COUNT(sWarpSongMelodyLeadIns)) {
+        Audio_PlayFanfare(fanfareSeqId);
+        sFormSongVoice.fanfareSeqId = fanfareSeqId;
+        sFormSongVoice.updatesToNextNote = sWarpSongMelodyLeadIns[song];
+    }
+}
+
+// The fanfare starts a few frames after it is asked for: the intro counts from its first update.
+static bool AudioOcarina_IsFanfareKeepingTime(void) {
+    bool isFanfarePlaying = (func_800FA0B4(SEQ_PLAYER_FANFARE) & 0xFF) == (sFormSongVoice.fanfareSeqId & 0xFF);
+
+    if (!sFormSongVoice.hasFanfareStarted) {
+        sFormSongVoice.hasFanfareStarted = isFanfarePlaying;
+        sFormSongVoice.prevTaskCnt = sOcarinaUpdateTaskStart;
+        return false;
+    }
+    if (!isFanfarePlaying) {
+        AudioOcarina_StopFormSongVoice();
+        return false;
+    }
+    // The fanfare sets its channels up as it starts, which clears a mute sent earlier.
+    Audio_SeqCmdA(SEQ_PLAYER_FANFARE, 1 << WARP_SONG_MELODY_CHANNEL);
+    return true;
+}
+
+static void AudioOcarina_UpdateFormSongVoice(void) {
+    if (sFormSongVoice.notes == NULL) {
+        return;
+    }
+    if (sFormSongVoice.fanfareSeqId != NA_BGM_DISABLED && !AudioOcarina_IsFanfareKeepingTime()) {
+        return;
+    }
+    sFormSongVoice.updatesToNextNote -= sOcarinaUpdateTaskStart - sFormSongVoice.prevTaskCnt;
+    sFormSongVoice.prevTaskCnt = sOcarinaUpdateTaskStart;
+    while (sFormSongVoice.updatesToNextNote <= 0) {
+        const OcarinaNote* note = &sFormSongVoice.notes[sFormSongVoice.notePos];
+        if (note->length == 0) {
+            AudioOcarina_StopFormSongVoice();
+            return;
+        }
+        sFormSongVoice.notePos++;
+        sFormSongVoice.updatesToNextNote += note->length;
+        FormRegistry_SingSongNote(note->pitch, AudioOcarina_BendPitchTwoSemitones(note->bend));
+    }
+}
+
 void AudioOcarina_Update(void) {
     sOcarinaUpdateTaskStart = gAudioContext.totalTaskCnt;
     if (sOcarinaInstrumentId != OCARINA_INSTRUMENT_OFF) {
@@ -2490,6 +2590,7 @@ void AudioOcarina_Update(void) {
     AudioOcarina_UpdatePlayingStaff();
     AudioOcarina_UpdatePlaybackStaff();
     AudioOcarina_UpdateRecordingStaff();
+    AudioOcarina_UpdateFormSongVoice();
 }
 
 void AudioOcarina_PlayLongScarecrowSong(void) {

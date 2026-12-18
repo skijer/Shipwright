@@ -260,20 +260,20 @@ void GateDrawingOnOtherPlayers(std::unordered_map<std::string, HookBinders>& ent
 std::unordered_map<std::string, HookBinders> BuildHookEntries() {
     std::unordered_map<std::string, HookBinders> entries;
 
-#define DEFINE_HOOK(name, args)                                                                    \
-    entries[#name] = {                                                                             \
-        [](void* callback, const bool* isAwake) {                                                  \
-            GameInteractor::Instance->RegisterGameHook<GameInteractor::name>(                      \
-                GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));               \
-        },                                                                                         \
-        [](int32_t id, void* callback, const bool* isAwake) {                                      \
-            GameInteractor::Instance->RegisterGameHookForID<GameInteractor::name>(                 \
-                id, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));           \
-        },                                                                                         \
-        [](uintptr_t ptr, void* callback, const bool* isAwake) {                                   \
-            GameInteractor::Instance->RegisterGameHookForPtr<GameInteractor::name>(                \
-                ptr, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));          \
-        },                                                                                         \
+#define DEFINE_HOOK(name, args)                                                           \
+    entries[#name] = {                                                                    \
+        [](void* callback, const bool* isAwake) {                                         \
+            GameInteractor::Instance->RegisterGameHook<GameInteractor::name>(             \
+                GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));      \
+        },                                                                                \
+        [](int32_t id, void* callback, const bool* isAwake) {                             \
+            GameInteractor::Instance->RegisterGameHookForID<GameInteractor::name>(        \
+                id, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));  \
+        },                                                                                \
+        [](uintptr_t ptr, void* callback, const bool* isAwake) {                          \
+            GameInteractor::Instance->RegisterGameHookForPtr<GameInteractor::name>(       \
+                ptr, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake)); \
+        },                                                                                \
     };
 #include "soh/Enhancements/game-interactor/GameInteractor_HookTable.h"
 #undef DEFINE_HOOK
@@ -523,6 +523,9 @@ SOHModApi BuildTable() {
     api.CloseMicrophone = Microphone_Close;
     api.PickUserFile = UserFiles_Pick;
     api.FreeUserFile = UserFiles_Free;
+    api.OpenUserFile = UserFiles_Open;
+    api.ReadUserFile = UserFiles_Read;
+    api.CloseUserFile = UserFiles_Close;
     api.SaveToModsFolder = UserFiles_SaveToMods;
     api.ReadModsFolderFiles = UserFiles_ReadMods;
     api.ReadArchiveFiles = O2rExtractor_ReadFiles;
@@ -573,6 +576,8 @@ SOHModApi BuildTable() {
     api.IsGamepadConnected = ModGamepad_IsConnected;
     api.GetGamepadButtons = ModGamepad_GetButtons;
     api.GetGamepadStick = ModGamepad_GetStick;
+    api.RequestMusicDuck = MusicDuck_Request;
+    api.ReleaseMusicDuck = MusicDuck_Release;
     return api;
 }
 
@@ -598,6 +603,7 @@ void ModApi_Init() {
     TimeControl_Init();
     Timers_Init();
     Lens_Init();
+    MusicDuck_Init();
     if (Ship::Context::GetRawInstance()->GetWindow() != nullptr) {
         Microphone_Init();
     }

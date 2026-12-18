@@ -915,8 +915,8 @@ bool Logic::CanKillReplacement(const PlannedReplacement& replacement, EnemyDista
                                uint8_t quantity, bool timer, bool inWater) {
     const EnemyKind& kind = replacement.kind;
     if (kind.logicEnemy != kNoLogicEnemy) {
-        return CanKillNativeEnemy(static_cast<RandomizerEnemy>(kind.logicEnemy), distance, wallOrFloor, quantity,
-                                  timer, inWater || replacement.onlySubmerged);
+        return CanKillNativeEnemy(static_cast<RandomizerEnemy>(kind.logicEnemy), distance, wallOrFloor, quantity, timer,
+                                  inWater || replacement.onlySubmerged);
     }
     if (!HasSoulOf(kind)) {
         return false;

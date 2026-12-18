@@ -20,6 +20,8 @@
 #include "soh/z_message_OTR.h"
 #include "soh/Enhancements/savestate_serialize.h"
 
+void AudioOcarina_PlaySongFanfare(u8 song, u16 fanfareSeqId);
+
 // #region SOH [NTSC] - Allows custom messages to work on japanese
 static bool sDisplayNextMessageAsEnglish = false;
 static u8 sLastLanguage = LANGUAGE_ENG;
@@ -3719,7 +3721,8 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                 }
                 if (msgCtx->lastPlayedSong != OCARINA_SONG_SCARECROW_SPAWN) {
                     if (!FormRegistry_PlaySongJingle(msgCtx->lastPlayedSong)) {
-                        Audio_PlayFanfare(sOcarinaSongFanfares[msgCtx->lastPlayedSong]);
+                        AudioOcarina_PlaySongFanfare(msgCtx->lastPlayedSong,
+                                                     sOcarinaSongFanfares[msgCtx->lastPlayedSong]);
                     }
                     Audio_SetSfxBanksMute(0x20);
                 }

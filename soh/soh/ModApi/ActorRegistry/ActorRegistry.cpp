@@ -161,9 +161,9 @@ const SOHCustomEnemy* ActorRegistry_FindEnemyByKey(const char* key) {
     if (key == nullptr) {
         return nullptr;
     }
-    auto position = std::lower_bound(sEnemies.begin(), sEnemies.end(), key, [](const SOHCustomEnemy& enemy, const char* wanted) {
-        return strcmp(enemy.key, wanted) < 0;
-    });
+    auto position =
+        std::lower_bound(sEnemies.begin(), sEnemies.end(), key,
+                         [](const SOHCustomEnemy& enemy, const char* wanted) { return strcmp(enemy.key, wanted) < 0; });
     if (position == sEnemies.end() || strcmp(position->key, key) != 0) {
         return nullptr;
     }

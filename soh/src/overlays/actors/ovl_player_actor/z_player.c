@@ -4295,7 +4295,7 @@ s32 Player_TryActionHandlerList(PlayState* play, Player* this, s8* actionHandler
 
 // Doors, talking, lifting or opening, ledges and walls: what the paused action funcs of a takeover form would start.
 static s8 sActionHandlerListTakeover[] = {
-    PLAYER_ACTION_HANDLER_1, PLAYER_ACTION_HANDLER_TALK, PLAYER_ACTION_HANDLER_2,
+    PLAYER_ACTION_HANDLER_1,  PLAYER_ACTION_HANDLER_TALK, PLAYER_ACTION_HANDLER_2,
     PLAYER_ACTION_HANDLER_12, -PLAYER_ACTION_HANDLER_5,
 };
 
@@ -4316,9 +4316,9 @@ s32 Player_IsDrivenByGame(PlayState* play, Player* this) {
     if (Player_InBlockingCsMode(play, this)) {
         return true;
     }
-    if (this->stateFlags1 & (PLAYER_STATE1_TALKING | PLAYER_STATE1_GETTING_ITEM | PLAYER_STATE1_IN_ITEM_CS |
-                             PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_HANGING_OFF_LEDGE |
-                             PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_FIRST_PERSON)) {
+    if (this->stateFlags1 &
+        (PLAYER_STATE1_TALKING | PLAYER_STATE1_GETTING_ITEM | PLAYER_STATE1_IN_ITEM_CS | PLAYER_STATE1_CARRYING_ACTOR |
+         PLAYER_STATE1_HANGING_OFF_LEDGE | PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_FIRST_PERSON)) {
         return true;
     }
     return (this->actionFunc == Player_Action_80845EF8) || (this->actionFunc == Player_Action_80845CA4) ||

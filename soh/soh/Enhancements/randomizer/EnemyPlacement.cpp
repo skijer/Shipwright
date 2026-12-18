@@ -367,10 +367,14 @@ int16_t NormalizeVariantParams(int16_t sceneNum, int16_t actorId, int16_t params
 
 // Children that the enemy randomizer replaces through a spawner's VB hook.
 std::vector<SpawnInstance> ExpandSpawnRow(const EnemySpawnRow& row) {
-    SpawnInstance base{ static_cast<int16_t>(row.sceneId), static_cast<int16_t>(row.roomIndex),
-                        static_cast<int16_t>(row.actorId), static_cast<int16_t>(row.params),
-                        static_cast<int16_t>(row.posX),    static_cast<int16_t>(row.posY),
-                        row.roomFlags,                     (row.roomFlags & ENEMY_SPAWN_ROW_MQ) != 0 };
+    SpawnInstance base{ static_cast<int16_t>(row.sceneId),
+                        static_cast<int16_t>(row.roomIndex),
+                        static_cast<int16_t>(row.actorId),
+                        static_cast<int16_t>(row.params),
+                        static_cast<int16_t>(row.posX),
+                        static_cast<int16_t>(row.posY),
+                        row.roomFlags,
+                        (row.roomFlags & ENEMY_SPAWN_ROW_MQ) != 0 };
     auto child = [&base](int16_t actorId, int16_t params) {
         SpawnInstance instance = base;
         instance.actorId = actorId;
@@ -708,8 +712,7 @@ void RebuildLogicPlans() {
     std::set<SlotKey> aboveWater = CollectGroupsReplacedAboveWater(replaced);
     for (const ReplacedSpawn& entry : replaced) {
         bool onlySubmerged = !aboveWater.contains({ entry.spawn.sceneNum, entry.original.key });
-        AddToLogicPlan(sLogicPlans[entry.spawn.sceneNum][entry.original.logicEnemy], entry.replacement,
-                       onlySubmerged);
+        AddToLogicPlan(sLogicPlans[entry.spawn.sceneNum][entry.original.logicEnemy], entry.replacement, onlySubmerged);
     }
 }
 

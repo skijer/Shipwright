@@ -45,6 +45,7 @@ extern std::shared_ptr<SohMenu> mSohMenu;
 #include "soh/Enhancements/randomizer/3drando/item_pool.hpp"
 #include "soh/Enhancements/randomizer/3drando/starting_inventory.hpp"
 #include "soh/Enhancements/randomizer/SeedContext.h"
+#include "soh/Enhancements/randomizer/item_category_adj.h"
 #include "soh/Enhancements/randomizer/dungeon.h"
 #include "soh/Enhancements/randomizer/location_access.h"
 #include "soh/Enhancements/randomizer/randomizer_check_objects.h"
@@ -220,10 +221,10 @@ bool FillConfinedItemsWithOwnPieces(EntranceLayout layout) {
     }
     auto ctx = Rando::Context::GetInstance();
     // A combo hunt's goal counts both games' pieces; Ship alone only holds its share.
-    constexpr std::array<RandomizerSettingKey, 4> kTriggerCounts = {
-        RSK_RAINBOW_BRIDGE_TRIFORCE_COUNT, RSK_GBK_TRIFORCE_COUNT, RSK_GANONS_SOUL_TRIFORCE_COUNT,
-        RSK_WINCON_TRIFORCE_COUNT
-    };
+    constexpr std::array<RandomizerSettingKey, 4> kTriggerCounts = { RSK_RAINBOW_BRIDGE_TRIFORCE_COUNT,
+                                                                     RSK_GBK_TRIFORCE_COUNT,
+                                                                     RSK_GANONS_SOUL_TRIFORCE_COUNT,
+                                                                     RSK_WINCON_TRIFORCE_COUNT };
     const uint8_t ownPieces = static_cast<uint8_t>(sComboOptions.pieces);
     std::array<uint8_t, kTriggerCounts.size()> combinedCounts = {};
     for (size_t index = 0; index < kTriggerCounts.size(); index++) {
@@ -299,19 +300,25 @@ bool IsAdvancement(RandomizerGet item) {
 }
 
 const char* CategoryName(RandomizerGet item) {
-    switch (Rando::StaticData::RetrieveItem(item).GetCategory()) {
-        case ITEM_CATEGORY_JUNK:
+    switch (Randomizer_GetBaseContainerStyle(Rando::StaticData::RetrieveItem(item).GetGIEntry_Copy())) {
+        case CONTAINER_STYLE_JUNK:
             return "junk";
-        case ITEM_CATEGORY_LESSER:
+        case CONTAINER_STYLE_LESSER:
             return "lesser";
-        case ITEM_CATEGORY_HEALTH:
+        case CONTAINER_STYLE_HEALTH:
             return "health";
-        case ITEM_CATEGORY_BOSS_KEY:
+        case CONTAINER_STYLE_BOSS_KEY:
             return "bossKey";
-        case ITEM_CATEGORY_SMALL_KEY:
+        case CONTAINER_STYLE_SMALL_KEY:
             return "smallKey";
-        case ITEM_CATEGORY_SKULLTULA_TOKEN:
+        case CONTAINER_STYLE_TOKEN:
             return "token";
+        case CONTAINER_STYLE_MASK:
+            return "mask";
+        case CONTAINER_STYLE_STRAY_FAIRY:
+            return "strayFairy";
+        case CONTAINER_STYLE_SOUL:
+            return "soul";
         default:
             return "major";
     }

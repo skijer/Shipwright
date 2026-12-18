@@ -63,6 +63,17 @@ static void UseTunicBoots(Player* player, PlayState* play, Input* input) {
     }
 }
 
+static Input sPendingInput;
+static bool sHasPendingInput = false;
+
+static void UsePendingTunicBoots() {
+    if (!sHasPendingInput || gPlayState == nullptr) {
+        return;
+    }
+    sHasPendingInput = false;
+    UseTunicBoots(GET_PLAYER(gPlayState), gPlayState, &sPendingInput);
+}
+
 static void ClearAssignedTunicsBoots(int32_t unused = 0) {
     for (int32_t buttonIndex = 0; buttonIndex < 8; buttonIndex++) {
         int32_t item = gSaveContext.equips.buttonItems[buttonIndex];
@@ -159,29 +170,27 @@ static void RegisterAssignableTunicsBoots() {
         }
     });
 
-    // do something when the player presses a button to use the tunics/boots
+    // Records the press without running the action itself, so later handlers (form takeovers) still decide whether
+    // Link's action runs; the equip waits for the end of the player update, after that action.
     COND_VB_SHOULD(VB_EXECUTE_PLAYER_ACTION_FUNC, CVAR_TUNICBOOTS_SET, {
-        // if the vanilla condition doesn't want us to run the actionFunc, don't do any of this
         if (!*should) {
             return;
         }
 
         Player* player = va_arg(args, Player*);
 
-        // if we're not dealing with the actual player, we're probably
-        // dealing with dark link, don't do any tunics/boots stuff, just
-        // run the vanilla action func
+        // Dark Link runs through here too.
         if (player->actor.id != ACTOR_PLAYER) {
             return;
         }
 
-        *should = false;
-
         Input* input = va_arg(args, Input*);
 
-        player->actionFunc(player, gPlayState);
-        UseTunicBoots(player, gPlayState, input);
+        sPendingInput = *input;
+        sHasPendingInput = true;
     });
+
+    COND_HOOK(OnPlayerUpdate, CVAR_TUNICBOOTS_SET, UsePendingTunicBoots);
 
     // remove assigned equipment when it gets deleted
     COND_HOOK(OnEquipmentDelete, CVAR_TUNICBOOTS_SET, ClearDeletedAssignedEquipment);

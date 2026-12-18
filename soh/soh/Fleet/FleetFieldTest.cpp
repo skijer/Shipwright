@@ -128,8 +128,8 @@ bool IsGrottoExit(int32_t entrance) {
 
 // Mirrors the player's scene-exit code, where every grotto leaves through ENTR_RETURN_GROTTO.
 bool TakeSceneExit(PlayState* play, int32_t exit) {
-    play->nextEntranceIndex = Entrance_OverrideNextIndex(static_cast<s16>(IsGrottoExit(exit) ? ENTR_RETURN_GROTTO
-                                                                                             : exit));
+    play->nextEntranceIndex =
+        Entrance_OverrideNextIndex(static_cast<s16>(IsGrottoExit(exit) ? ENTR_RETURN_GROTTO : exit));
     if (play->nextEntranceIndex == ENTR_RETURN_GROTTO) {
         gSaveContext.respawnFlag = 2;
         play->nextEntranceIndex = gSaveContext.respawn[RESPAWN_MODE_RETURN].entranceIndex;
@@ -274,9 +274,8 @@ void CloseRainMessages(PlayState* play) {
 }
 
 int CountCollected() {
-    return static_cast<int>(std::count_if(sRained.begin(), sRained.end(), [](RandomizerCheck check) {
-        return Flags_GetRandomizerInf(RainFlag(check));
-    }));
+    return static_cast<int>(std::count_if(
+        sRained.begin(), sRained.end(), [](RandomizerCheck check) { return Flags_GetRandomizerInf(RainFlag(check)); }));
 }
 
 void DrawNextShowcaseBatch(PlayState* play) {
@@ -600,24 +599,24 @@ const char* ShowPhaseName() {
 
 nlohmann::json Status() {
     const bool isPlaying = IsPlaying();
-    nlohmann::json status = { { "playing", isPlaying },
-                              { "scene", isPlaying ? static_cast<int>(gPlayState->sceneNum) : -1 },
-                              { "transitioning", isPlaying && IsTransitioning(gPlayState) },
-                              { "travel", sTravel ? "queued" : sTravelResult },
-                              { "save", sSave ? "queued" : sSaveResult },
-                              { "rained", sRained.size() },
-                              { "collected", CountCollected() },
-                              { "showcase",
-                                { { "phase", ShowcasePhaseName() },
-                                  { "keys", sShowcase.keys.size() },
-                                  { "texts", sShowcase.texts } } },
-                              { "photo",
-                                { { "item", sPhoto.item },
-                                  { "marked", true },
-                                  { "ready", !sPhoto.isQueued && sPhoto.frames >= kPhotoSettleFrames && IsPlaying() &&
-                                                gPlayState->msgCtx.msgMode == MSGMODE_NONE } } },
-                              { "getItem", { { "item", sShow.item }, { "phase", ShowPhaseName() } } },
-                              { "slowestSaveMs", FleetRuntime_SlowestSaveMilliseconds() } };
+    nlohmann::json status = {
+        { "playing", isPlaying },
+        { "scene", isPlaying ? static_cast<int>(gPlayState->sceneNum) : -1 },
+        { "transitioning", isPlaying && IsTransitioning(gPlayState) },
+        { "travel", sTravel ? "queued" : sTravelResult },
+        { "save", sSave ? "queued" : sSaveResult },
+        { "rained", sRained.size() },
+        { "collected", CountCollected() },
+        { "showcase",
+          { { "phase", ShowcasePhaseName() }, { "keys", sShowcase.keys.size() }, { "texts", sShowcase.texts } } },
+        { "photo",
+          { { "item", sPhoto.item },
+            { "marked", true },
+            { "ready", !sPhoto.isQueued && sPhoto.frames >= kPhotoSettleFrames && IsPlaying() &&
+                           gPlayState->msgCtx.msgMode == MSGMODE_NONE } } },
+        { "getItem", { { "item", sShow.item }, { "phase", ShowPhaseName() } } },
+        { "slowestSaveMs", FleetRuntime_SlowestSaveMilliseconds() }
+    };
     if (isPlaying) {
         const Player* player = GET_PLAYER(gPlayState);
         const Vec3f& pos = player->actor.world.pos;
@@ -646,7 +645,8 @@ std::optional<std::string> FleetFieldTest_Request(const std::string& request, co
     if (request == "TestGetItem") {
         FillTextDuringShows();
         const std::string item = input.value("item", std::string{});
-        sShow = { item, input.value("owner", std::string(kShowGame)), input.value("label", item), ShowPhase::Queued, 0 };
+        sShow = { item, input.value("owner", std::string(kShowGame)), input.value("label", item), ShowPhase::Queued,
+                  0 };
         return Status().dump();
     }
     if (request == "TestItemAssets") {
@@ -666,8 +666,9 @@ std::optional<std::string> FleetFieldTest_Request(const std::string& request, co
         return nlohmann::json{ { "forbidden", AudioCollection::Instance->ListForbiddenReplacements() } }.dump();
     }
     if (request == "TestOwns") {
-        return nlohmann::json{ { "owned", FleetRuntime_ReadOwnership(input.value("items", nlohmann::json::array())) } }
-            .dump();
+        return nlohmann::json{
+            { "owned", FleetRuntime_ReadOwnership(input.value("items", nlohmann::json::array())) }
+        }.dump();
     }
     if (request == "TestTravel") {
         sTravel = Travel{ input.value("mode", ""), input.value("entrance", -1), input.value("passage", "") };

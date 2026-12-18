@@ -74,8 +74,11 @@ typedef struct {
     uint8_t wornMask;
     // The OCARINA_INSTRUMENT_* the player's own notes sound with; 0 keeps the ocarina.
     uint8_t ocarinaInstrument;
-    // Majora's Mask ocarina instrument that sings the song jingle in place of the ocarina; 0 keeps the jingle.
+    // Majora's Mask ocarina instrument that sings the form's notes and songs in place of the ocarina; 0 keeps it.
     uint8_t songVoice;
+    // The form's own voice, ahead of songVoice: called every update with the pitch and bend held, OCARINA_PITCH_NONE
+    // while none is.
+    void (*singOcarinaNote)(uint8_t pitch, float bendFreq);
 } SOHFormDefinition;
 
 #define SOH_FORM_DEFINITION_MIN_SIZE (offsetof(SOHFormDefinition, draw) + sizeof(((SOHFormDefinition*)0)->draw))
@@ -104,6 +107,12 @@ uint8_t FormRegistry_GetOcarinaInstrument(void);
 uint8_t FormRegistry_GetSongVoice(void);
 // True when the worn form sang the song's jingle itself, so the caller skips the fanfare.
 bool FormRegistry_PlaySongJingle(int32_t song);
+// True when the worn form sings the songs it plays in its own voice.
+bool FormRegistry_HasSongVoice(void);
+// True when the worn form sang the player's note in its own voice, so the ocarina stays silent; an OoT instrument
+// the form names plays through the ocarina instead.
+bool FormRegistry_SingOcarinaNote(uint8_t pitch, float bendFreq);
+void FormRegistry_SingSongNote(uint8_t pitch, float bendFreq);
 bool FormRegistry_IsEquipSlotFixed(int32_t equipType);
 
 #ifdef __cplusplus

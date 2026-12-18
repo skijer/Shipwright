@@ -69,12 +69,32 @@ void Sign_RandomizerDrawSetup(void* actor) {
 
     GetItemEntry signItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(signIdentity->randomizerCheck, true, GI_NONE);
+    // An unseen talk spot draws nothing, so it keeps its sparkles even when a mod styles signs.
+    const bool isModStyled =
+        !isNotCMC && signActor->draw != nullptr &&
+        Randomizer_GetContainerPartDL(signActor, CONTAINER_PART_SIGN_MARKER, signItem, nullptr) != nullptr;
+    if (isModStyled) {
+        return;
+    }
     GetItemCategory getItemCategory = isNotCMC ? ITEM_CATEGORY_MAJOR : Randomizer_AdjustItemCategory(signItem);
 
     Color_RGBA8 primColor = Randomizer_GetParticleCMCColor(getItemCategory, COLOR_PRIMARY);
     Color_RGBA8 secColor = Randomizer_GetParticleCMCColor(getItemCategory, COLOR_SECONDARY);
     Color_RGBA8 envColor = Randomizer_GetParticleCMCColor(getItemCategory, COLOR_FLARE);
     Sign_RandomizerDraw(signActor, &primColor, &secColor, &envColor);
+}
+
+static void Sign_DrawModStyle(Actor* signActor, PlayState* play) {
+    if (!Sign_RandomizerHoldsItem(signActor, play) || !Randomizer_IsContainerStyleShown()) {
+        return;
+    }
+    const auto signIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(signActor);
+    if (signIdentity == nullptr) {
+        return;
+    }
+    GetItemEntry signItem =
+        Rando::Context::GetInstance()->GetFinalGIEntry(signIdentity->randomizerCheck, true, GI_NONE);
+    Randomizer_DrawModContainerMarker(signActor, CONTAINER_PART_SIGN_MARKER, signItem);
 }
 
 void Sign_RandomizerSpawnCollectible(Actor* actor) {
@@ -206,12 +226,16 @@ void RegisterShuffleSigns() {
 
     // Draw particle effect to indicate a randomized item
     COND_ID_HOOK(OnActorUpdate, ACTOR_EN_KANBAN, shouldRegister, Sign_RandomizerDrawSetup);
+    COND_ID_HOOK(OnActorDrawEnd, ACTOR_EN_KANBAN, shouldRegister, Sign_DrawModStyle);
 
     COND_ID_HOOK(OnActorUpdate, ACTOR_EN_A_OBJ, shouldRegister, Sign_RandomizerDrawSetup);
+    COND_ID_HOOK(OnActorDrawEnd, ACTOR_EN_A_OBJ, shouldRegister, Sign_DrawModStyle);
 
     COND_ID_HOOK(OnActorUpdate, ACTOR_EN_WONDER_TALK, shouldRegister, Sign_RandomizerDrawSetup);
+    COND_ID_HOOK(OnActorDrawEnd, ACTOR_EN_WONDER_TALK, shouldRegister, Sign_DrawModStyle);
 
     COND_ID_HOOK(OnActorUpdate, ACTOR_EN_WONDER_TALK2, shouldRegister, Sign_RandomizerDrawSetup);
+    COND_ID_HOOK(OnActorDrawEnd, ACTOR_EN_WONDER_TALK2, shouldRegister, Sign_DrawModStyle);
 
     COND_VB_SHOULD(VB_SKIP_TALKING, shouldRegister, {
         Actor* talkActor = GET_PLAYER(gPlayState)->talkActor;

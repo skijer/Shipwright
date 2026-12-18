@@ -81,7 +81,7 @@ the game's services:
 | Permission | Services | What the player sees |
 | --- | --- | --- |
 | `microphone` | `OpenMicrophone`, `ReadMicrophone`, `CloseMicrophone` | Asked once per mod (the answer is kept in `mods/.unbound-mod-permissions.json`); a microphone icon with the mod's name stays in the corner while it records |
-| `files` | `PickUserFile`, `SaveToModsFolder`, and the older `ExportArchiveFiles` | Asked every time: a file is only read once the player picks it, and nothing is written without a yes. Writes only land in `mods/` |
+| `files` | `PickUserFile`, `OpenUserFile` (read in ranges), `SaveToModsFolder`, and the older `ExportArchiveFiles` | Asked every time: a file is only read once the player picks it, and nothing is written without a yes. Writes only land in `mods/` |
 
 `AskPlayer`, `TellPlayer` and `RequestRestart` need no permission; their dialogs carry the mod's name.
 

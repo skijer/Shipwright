@@ -27,19 +27,14 @@ extern "C" void DrawItemHalo(Actor* icicleActor) {
         return;
     }
 
-    GetItemCategory getItemCategory;
-    bool cmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-    int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-    int isNotCMC = !cmc || (requiresStoneAgony && !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY));
+    const bool isStyleShown = Randomizer_IsContainerStyleShown();
     const auto icicleIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(icicleActor);
-
     GetItemEntry icicleItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(icicleIdentity->randomizerCheck, true, GI_NONE);
-    getItemCategory = Randomizer_AdjustItemCategory(icicleItem);
-
-    if (isNotCMC) {
-        getItemCategory = ITEM_CATEGORY_MAJOR;
+    if (isStyleShown && Randomizer_DrawModContainerMarker(icicleActor, CONTAINER_PART_ICICLE_MARKER, icicleItem)) {
+        return;
     }
+    GetItemCategory getItemCategory = isStyleShown ? Randomizer_AdjustItemCategory(icicleItem) : ITEM_CATEGORY_MAJOR;
     Color_RGBA8 primColor = Randomizer_GetParticleCMCColor(getItemCategory, COLOR_PRIMARY);
 
     // Align halo to center of icicles

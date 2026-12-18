@@ -96,6 +96,10 @@ typedef struct {
     // The RandomizerGet that is this same item: a pool holding it takes no copy of this one, and receiving it owns
     // both.
     int32_t nativeTwin;
+    // ContainerStyle; NONE derives it from the get-item category.
+    uint8_t containerStyle;
+    // A mod's container set, handed to VB_DRAW_CONTAINER_STYLE so that mod can draw the container its own way.
+    const char* containerSet;
 } SOHCustomItemRandomizer;
 
 typedef struct {
@@ -185,7 +189,7 @@ static inline bool CustomItemRegistry_IsVanillaUpgrade(const SOHCustomItemDefini
 bool CustomItemRegistry_Register(const SOHCustomItemDefinition* definition);
 // For an item a host registers per seed: the next seed rewrites what changes with it, keeping its runtime id.
 bool CustomItemRegistry_UpdateSeedPresentation(const char* key, const char* getItemText, uint32_t randomizerFlags,
-                                               GetItemCategory chestCategory);
+                                               GetItemCategory chestCategory, uint8_t containerStyle);
 const SOHCustomItemDefinition* CustomItemRegistry_FindReplacement(uint16_t vanillaItem);
 bool CustomItemRegistry_IsAgeAllowed(const char* key);
 bool CustomItemRegistry_IsFormAllowed(const char* key);

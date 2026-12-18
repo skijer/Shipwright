@@ -29,37 +29,35 @@ extern "C" void ObjTsubo_RandomizerDraw(Actor* thisx, PlayState* play) {
 
     if (potIdentity != nullptr && potIdentity->randomizerCheck != RC_MAX &&
         Flags_GetRandomizerInf(potIdentity->randomizerInf) == 0) {
-        bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-        int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-
-        if (csmc && (!requiresStoneAgony || (requiresStoneAgony && CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY)))) {
+        if (Randomizer_IsContainerStyleShown()) {
             auto itemEntry =
                 Rando::Context::GetInstance()->GetFinalGIEntry(potIdentity->randomizerCheck, true, GI_NONE);
-            GetItemCategory getItemCategory = Randomizer_AdjustItemCategory(itemEntry);
-
-            switch (getItemCategory) {
+            Gfx* hostDisplayList;
+            switch (Randomizer_AdjustItemCategory(itemEntry)) {
                 case ITEM_CATEGORY_LESSER:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotMinorDL);
+                    hostDisplayList = (Gfx*)gPotMinorDL;
                     break;
                 case ITEM_CATEGORY_HEALTH:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotHeartDL);
+                    hostDisplayList = (Gfx*)gPotHeartDL;
                     break;
                 case ITEM_CATEGORY_BOSS_KEY:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotBossKeyDL);
+                    hostDisplayList = (Gfx*)gPotBossKeyDL;
                     break;
                 case ITEM_CATEGORY_SMALL_KEY:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotSmallKeyDL);
+                    hostDisplayList = (Gfx*)gPotSmallKeyDL;
                     break;
                 case ITEM_CATEGORY_SKULLTULA_TOKEN:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotTokenDL);
+                    hostDisplayList = (Gfx*)gPotTokenDL;
                     break;
                 case ITEM_CATEGORY_MAJOR:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotMajorDL);
+                    hostDisplayList = (Gfx*)gPotMajorDL;
                     break;
                 default:
-                    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotStandardDL);
+                    hostDisplayList = (Gfx*)gPotStandardDL;
                     break;
             }
+            gSPDisplayList(POLY_OPA_DISP++,
+                           Randomizer_GetContainerPartDL(thisx, CONTAINER_PART_POT, itemEntry, hostDisplayList));
         } else {
             gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gPotMajorDL);
         }

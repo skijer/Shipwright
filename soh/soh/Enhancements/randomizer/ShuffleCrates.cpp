@@ -19,103 +19,79 @@ extern PlayState* gPlayState;
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 
 extern "C" void ObjKibako2_RandomizerDraw(Actor* thisx, PlayState* play) {
-    GetItemCategory getItemCategory;
-    auto crateActor = ((ObjKibako2*)thisx);
-    bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-    int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-
-    int isVanilla = !csmc || (requiresStoneAgony && !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY));
-
-    if (isVanilla) {
-        Gfx_DrawDListOpa(play, (Gfx*)gLargeRandoCrateDL);
-        return;
-    }
-
     const auto crateIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
-    if (crateIdentity == nullptr) {
+    if (!Randomizer_IsContainerStyleShown() || crateIdentity == nullptr) {
         Gfx_DrawDListOpa(play, (Gfx*)gLargeRandoCrateDL);
         return;
     }
 
     GetItemEntry crateItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(crateIdentity->randomizerCheck, true, GI_NONE);
-    getItemCategory = Randomizer_AdjustItemCategory(crateItem);
-
-    // Change texture
-    switch (getItemCategory) {
+    Gfx* hostDisplayList;
+    switch (Randomizer_AdjustItemCategory(crateItem)) {
         case ITEM_CATEGORY_MAJOR:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeMajorCrateDL);
+            hostDisplayList = (Gfx*)gLargeMajorCrateDL;
             break;
         case ITEM_CATEGORY_SKULLTULA_TOKEN:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeTokenCrateDL);
+            hostDisplayList = (Gfx*)gLargeTokenCrateDL;
             break;
         case ITEM_CATEGORY_SMALL_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeSmallKeyCrateDL);
+            hostDisplayList = (Gfx*)gLargeSmallKeyCrateDL;
             break;
         case ITEM_CATEGORY_BOSS_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeBossKeyCrateDL);
+            hostDisplayList = (Gfx*)gLargeBossKeyCrateDL;
             break;
         case ITEM_CATEGORY_HEALTH:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeHeartCrateDL);
+            hostDisplayList = (Gfx*)gLargeHeartCrateDL;
             break;
         case ITEM_CATEGORY_LESSER:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeMinorCrateDL);
+            hostDisplayList = (Gfx*)gLargeMinorCrateDL;
             break;
         case ITEM_CATEGORY_JUNK:
         default:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeJunkCrateDL);
+            hostDisplayList = (Gfx*)gLargeJunkCrateDL;
             break;
     }
+    const ContainerPart part = CONTAINER_PART_LARGE_CRATE;
+    Gfx_DrawDListOpa(play, Randomizer_GetContainerPartDL(thisx, part, crateItem, hostDisplayList));
 }
 
 extern "C" void ObjKibako_RandomizerDraw(Actor* thisx, PlayState* play) {
-    GetItemCategory getItemCategory;
-    auto smallCrateActor = ((ObjKibako*)thisx);
-    bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-    int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-
-    int isVanilla = !csmc || (requiresStoneAgony && !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY));
-
-    if (isVanilla) {
-        Gfx_DrawDListOpa(play, (Gfx*)gSmallRandoCrateDL);
-        return;
-    }
-
     const auto crateIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
-    if (crateIdentity == nullptr) {
+    if (!Randomizer_IsContainerStyleShown() || crateIdentity == nullptr) {
         Gfx_DrawDListOpa(play, (Gfx*)gSmallRandoCrateDL);
         return;
     }
 
     GetItemEntry smallCrateItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(crateIdentity->randomizerCheck, true, GI_NONE);
-    getItemCategory = Randomizer_AdjustItemCategory(smallCrateItem);
-
-    // Change texture
-    switch (getItemCategory) {
+    Gfx* hostDisplayList;
+    switch (Randomizer_AdjustItemCategory(smallCrateItem)) {
         case ITEM_CATEGORY_MAJOR:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallMajorCrateDL);
+            hostDisplayList = (Gfx*)gSmallMajorCrateDL;
             break;
         case ITEM_CATEGORY_SKULLTULA_TOKEN:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallTokenCrateDL);
+            hostDisplayList = (Gfx*)gSmallTokenCrateDL;
             break;
         case ITEM_CATEGORY_SMALL_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallSmallKeyCrateDL);
+            hostDisplayList = (Gfx*)gSmallSmallKeyCrateDL;
             break;
         case ITEM_CATEGORY_BOSS_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallBossKeyCrateDL);
+            hostDisplayList = (Gfx*)gSmallBossKeyCrateDL;
             break;
         case ITEM_CATEGORY_HEALTH:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallHeartCrateDL);
+            hostDisplayList = (Gfx*)gSmallHeartCrateDL;
             break;
         case ITEM_CATEGORY_LESSER:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallMinorCrateDL);
+            hostDisplayList = (Gfx*)gSmallMinorCrateDL;
             break;
         case ITEM_CATEGORY_JUNK:
         default:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallJunkCrateDL);
+            hostDisplayList = (Gfx*)gSmallJunkCrateDL;
             break;
     }
+    const ContainerPart part = CONTAINER_PART_SMALL_CRATE;
+    Gfx_DrawDListOpa(play, Randomizer_GetContainerPartDL(thisx, part, smallCrateItem, hostDisplayList));
 }
 
 uint8_t ObjKibako2_RandomizerHoldsItem(ObjKibako2* crateActor, PlayState* play) {

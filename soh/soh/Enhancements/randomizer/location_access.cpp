@@ -1018,8 +1018,8 @@ bool RegionTable_CanGetEnemyDropHere(RandomizerCheck drop) {
     });
 }
 
-#define DROP_CONDITION(drop)                           \
-    {                                                  \
+#define DROP_CONDITION(drop)                                       \
+    {                                                              \
         drop, [] { return RegionTable_CanGetEnemyDropHere(drop); } \
     }
 

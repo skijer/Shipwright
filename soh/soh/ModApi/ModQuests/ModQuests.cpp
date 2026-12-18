@@ -94,8 +94,8 @@ ModQuest* FindQuest(const std::string& key) {
 }
 
 const ModQuest* FindQuestOfMod(const std::string& mod) {
-    auto quest =
-        std::find_if(sQuests.begin(), sQuests.end(), [&mod](const ModQuest& candidate) { return candidate.owner == mod; });
+    auto quest = std::find_if(sQuests.begin(), sQuests.end(),
+                              [&mod](const ModQuest& candidate) { return candidate.owner == mod; });
     return quest == sQuests.end() ? nullptr : &*quest;
 }
 
@@ -377,7 +377,6 @@ const char* ModQuests_GetQuestOfMod(const std::string& mod) {
     const ModQuest* quest = FindQuestOfMod(mod);
     return quest != nullptr ? quest->declaration.key.c_str() : nullptr;
 }
-
 
 std::vector<ModQuestWorld> ModQuests_ListTitleChoices() {
     std::vector<ModQuestWorld> choices = { { "", "Last Played" }, { kGameWorldSetting, "Ocarina of Time" } };

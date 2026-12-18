@@ -68,8 +68,8 @@ typedef struct {
     int16_t enemyParams;
     int16_t enemySpawnHeight;
     const char* naviHint;
-    const char* soulKey;              /* NULL = this enemy has no soul */
-    SOHLogicKillFunc logicKill;  /* NULL = always killable in logic */
+    const char* soulKey;        /* NULL = this enemy has no soul */
+    SOHLogicKillFunc logicKill; /* NULL = always killable in logic */
     void* logicKillUserData;
     uint8_t enemyCategory;
     uint8_t enemyOrigin;
@@ -86,7 +86,8 @@ typedef struct {
     (offsetof(SOHActorDefinition, naviHint) + sizeof(((SOHActorDefinition*)0)->naviHint))
 #define SOH_ACTOR_DEFINITION_SOUL_SIZE \
     (offsetof(SOHActorDefinition, logicKillUserData) + sizeof(((SOHActorDefinition*)0)->logicKillUserData))
-#define SOH_ACTOR_DEFINITION_GENERIC_SOUL_SIZE     (offsetof(SOHActorDefinition, soulModel) + sizeof(((SOHActorDefinition*)0)->soulModel))
+#define SOH_ACTOR_DEFINITION_GENERIC_SOUL_SIZE \
+    (offsetof(SOHActorDefinition, soulModel) + sizeof(((SOHActorDefinition*)0)->soulModel))
 #define SOH_ACTOR_DEFINITION_SOUL_MEMORY_SIZE \
     (offsetof(SOHActorDefinition, isSoulModelInMemory) + sizeof(((SOHActorDefinition*)0)->isSoulModelInMemory))
 

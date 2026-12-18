@@ -43,6 +43,7 @@ extern "C" {
 #include "soh/ModApi/Labels/ModLabels.h"
 #include "soh/ModApi/Network/ModNetwork.h"
 #include "soh/ModApi/ModGamepad/ModGamepad.h"
+#include "soh/ModApi/MusicDuck/MusicDuck.h"
 
 #ifdef _WIN32
 #define SOH_MOD_EXPORT __declspec(dllexport)
@@ -244,6 +245,14 @@ typedef struct {
     bool (*IsGamepadConnected)(uint8_t port);
     uint32_t (*GetGamepadButtons)(uint8_t port);
     bool (*GetGamepadStick)(uint8_t port, uint8_t stick, float* x, float* y);
+    // Like PickUserFile, but the file stays on disk and the mod reads byte ranges of it until it closes it.
+    bool (*OpenUserFile)(const char* title, const char* filterName, const char* filterPatterns,
+                         SOHUserFileStream* file);
+    bool (*ReadUserFile)(SOHUserFileStream* file, uint64_t offset, void* buffer, uint64_t size);
+    void (*CloseUserFile)(SOHUserFileStream* file);
+    // Lowers the game's BGM (not fanfares or sound effects) while the mod plays music of its own; see MusicDuck.h.
+    bool (*RequestMusicDuck)(const char* owner, float volume, float fadeSeconds);
+    void (*ReleaseMusicDuck)(const char* owner, float fadeSeconds);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \
@@ -251,9 +260,9 @@ typedef struct {
 
 #define SOH_REGISTER_HOOK(api, name, callback) ((api)->RegisterHookByName(#name, (void*)(SOHCb_##name)(callback)))
 // Falls back to SOH_REGISTER_HOOK on a host without mod quests, where every hook already always runs.
-#define SOH_REGISTER_PERSISTENT_HOOK(api, name, callback)                                          \
-    (SOH_MOD_API_HAS(api, RegisterPersistentHookByName)                                            \
-         ? (api)->RegisterPersistentHookByName(#name, (void*)(SOHCb_##name)(callback))             \
+#define SOH_REGISTER_PERSISTENT_HOOK(api, name, callback)                              \
+    (SOH_MOD_API_HAS(api, RegisterPersistentHookByName)                                \
+         ? (api)->RegisterPersistentHookByName(#name, (void*)(SOHCb_##name)(callback)) \
          : SOH_REGISTER_HOOK(api, name, callback))
 #define SOH_MOD_API_MEMBER_SIZE(member) (offsetof(SOHModApi, member) + sizeof(((SOHModApi*)0)->member))
 #define SOH_MOD_API_MATCHES(api) ((api) != NULL && (api)->tableSize >= SOH_MOD_API_MEMBER_SIZE(HasHook))

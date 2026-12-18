@@ -49,7 +49,7 @@ bool ShuffleFairies_FairyExists(CheckIdentity fairyIdentity) {
         if (actor->id != ACTOR_EN_ELF) {
             actor = actor->next;
         } else {
-            const auto actorFairyIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(&actor);
+            const auto actorFairyIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
             if (actorFairyIdentity != nullptr && fairyIdentity.randomizerInf == actorFairyIdentity->randomizerInf) {
                 return true;
             }
@@ -87,6 +87,9 @@ static bool SpawnFairy(f32 posX, f32 posY, f32 posZ, int32_t params, FairyType f
     if (!Flags_GetRandomizerInf(fairyIdentity.randomizerInf)) {
         Actor* fairy =
             Actor_Spawn(&gPlayState->actorCtx, gPlayState, ACTOR_EN_ELF, posX, posY - 30.0f, posZ, 0, 0, 0, fairyType);
+        if (fairy == nullptr) {
+            return false;
+        }
         ObjectExtension::GetInstance().Set<CheckIdentity>(fairy, std::move(fairyIdentity));
         fairy->draw = (ActorFunc)ShuffleFairies_DrawRandomizedItem;
         return true;

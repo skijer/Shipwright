@@ -73,6 +73,7 @@ struct RegisteredCustomItem {
     std::string progressionGroup;
     std::string poolCountOption;
     std::string poolModeOption;
+    std::string containerSet;
     std::vector<int32_t> poolSources;
     FormKeyList allowedForms;
     SOHCustomItemRandomizer randomizer = {};
@@ -791,6 +792,7 @@ bool CustomItemRegistry_Register(const SOHCustomItemDefinition* definition) {
         SetString(item->randomizer.progressionGroup, item->progressionGroup, item->randomizer.progressionGroup);
         SetString(item->randomizer.poolCountOption, item->poolCountOption, item->randomizer.poolCountOption);
         SetString(item->randomizer.poolModeOption, item->poolModeOption, item->randomizer.poolModeOption);
+        SetString(item->randomizer.containerSet, item->containerSet, item->randomizer.containerSet);
         item->definition.randomizer = &item->randomizer;
     }
 
@@ -817,7 +819,7 @@ bool CustomItemRegistry_Register(const SOHCustomItemDefinition* definition) {
 }
 
 bool CustomItemRegistry_UpdateSeedPresentation(const char* key, const char* getItemText, uint32_t randomizerFlags,
-                                               GetItemCategory chestCategory) {
+                                               GetItemCategory chestCategory, uint8_t containerStyle) {
     const auto found = key != nullptr ? sCustomItems.find(key) : sCustomItems.end();
     if (found == sCustomItems.end() || found->second->definition.randomizer == nullptr) {
         return false;
@@ -826,6 +828,7 @@ bool CustomItemRegistry_UpdateSeedPresentation(const char* key, const char* getI
     SetString(item.definition.getItemText, item.getItemText, getItemText);
     item.randomizer.flags = randomizerFlags;
     item.definition.getItemEntry.getItemCategory = chestCategory;
+    item.randomizer.containerStyle = containerStyle;
     RandoItems_RebuildRow(item.key.c_str());
     return true;
 }

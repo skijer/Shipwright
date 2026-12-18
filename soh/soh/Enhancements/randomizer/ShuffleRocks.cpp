@@ -74,61 +74,73 @@ static void Sparkles(PlayState* play, Actor* actor, bool boulder, CheckIdentity 
     CLOSE_DISPS(gPlayState->state.gfxCtx);
 }
 
+static const CheckIdentity* FindOpenRockCheck(Actor* actor) {
+    const CheckIdentity* identity = ObjectExtension::GetInstance().Get<CheckIdentity>(actor);
+    if (identity == nullptr || identity->randomizerCheck == RC_MAX || Flags_GetRandomizerInf(identity->randomizerInf)) {
+        return nullptr;
+    }
+    return identity;
+}
+
+static Gfx* GetRockDL(Actor* actor, const CheckIdentity* openCheck, ContainerPart part, Gfx* hostDisplayList) {
+    if (openCheck == nullptr || !Randomizer_IsContainerStyleShown()) {
+        return hostDisplayList;
+    }
+    const GetItemEntry item = Rando::Context::GetInstance()->GetFinalGIEntry(openCheck->randomizerCheck, true, GI_NONE);
+    return Randomizer_GetContainerPartDL(actor, part, item, hostDisplayList);
+}
+
+// A rock a mod draws in its contents' style needs no halo.
+static void MarkRock(PlayState* play, Actor* actor, bool boulder, const CheckIdentity* openCheck, bool isModStyled) {
+    if (openCheck != nullptr && !isModStyled) {
+        Sparkles(play, actor, boulder, *openCheck);
+    }
+}
+
 extern "C" void EnIshi_RandomizerDraw(Actor* thisx, PlayState* play) {
-    auto rockActor = ((EnIshi*)thisx);
-    const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
+    const CheckIdentity* openCheck = FindOpenRockCheck(thisx);
+    const bool isBoulder = (thisx->params & 1) != 0;
+    const ContainerPart part = isBoulder ? CONTAINER_PART_SILVER_BOULDER : CONTAINER_PART_SMALL_ROCK;
+    Gfx* hostDisplayList = isBoulder ? (Gfx*)gSilverRockDL : (Gfx*)gFieldKakeraDL;
+    Gfx* displayList = GetRockDL(thisx, openCheck, part, hostDisplayList);
 
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Opa(play->state.gfxCtx);
-    if (rockActor->actor.params & 1) {
+    if (isBoulder) {
         gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
         gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
-        gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gSilverRockDL);
+        gSPDisplayList(POLY_OPA_DISP++, displayList);
     } else {
-        Gfx_DrawDListOpa(play, (Gfx*)gFieldKakeraDL);
+        Gfx_DrawDListOpa(play, displayList);
     }
     CLOSE_DISPS(play->state.gfxCtx);
 
-    if (rockIdentity != nullptr && rockIdentity->randomizerCheck != RC_MAX &&
-        Flags_GetRandomizerInf(rockIdentity->randomizerInf) == 0) {
-        Sparkles(play, &rockActor->actor, !!(rockActor->actor.params & 1), *rockIdentity);
-    }
+    MarkRock(play, thisx, isBoulder, openCheck, displayList != hostDisplayList);
 }
 
 extern "C" void ObjBombiwa_RandomizerDraw(Actor* thisx, PlayState* play) {
-    auto rockActor = ((ObjBombiwa*)thisx);
-    const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
+    const CheckIdentity* openCheck = FindOpenRockCheck(thisx);
+    Gfx* hostDisplayList = (Gfx*)object_bombiwa_DL_0009E0;
+    Gfx* displayList = GetRockDL(thisx, openCheck, CONTAINER_PART_BOMB_BOULDER, hostDisplayList);
 
-    OPEN_DISPS(play->state.gfxCtx);
-    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    Gfx_DrawDListOpa(play, displayList);
 
-    Gfx_DrawDListOpa(play, (Gfx*)object_bombiwa_DL_0009E0);
-    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD);
-    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)object_bombiwa_DL_0009E0);
-    CLOSE_DISPS(play->state.gfxCtx);
-
-    if (rockIdentity != nullptr && rockIdentity->randomizerCheck != RC_MAX &&
-        Flags_GetRandomizerInf(rockIdentity->randomizerInf) == 0) {
-        Sparkles(play, &rockActor->actor, true, *rockIdentity);
-    }
+    MarkRock(play, thisx, true, openCheck, displayList != hostDisplayList);
 }
 
 extern "C" void ObjHamishi_RandomizerDraw(Actor* thisx, PlayState* play) {
-    auto rockActor = ((ObjHamishi*)thisx);
-    const auto rockIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
+    const CheckIdentity* openCheck = FindOpenRockCheck(thisx);
+    Gfx* hostDisplayList = (Gfx*)gSilverRockDL;
+    Gfx* displayList = GetRockDL(thisx, openCheck, CONTAINER_PART_BRONZE_BOULDER, hostDisplayList);
 
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Opa(play->state.gfxCtx);
-
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 170, 130, 255);
-    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gSilverRockDL);
+    gSPDisplayList(POLY_OPA_DISP++, displayList);
     CLOSE_DISPS(play->state.gfxCtx);
 
-    if (rockIdentity != nullptr && rockIdentity->randomizerCheck != RC_MAX &&
-        Flags_GetRandomizerInf(rockIdentity->randomizerInf) == 0) {
-        Sparkles(play, &rockActor->actor, true, *rockIdentity);
-    }
+    MarkRock(play, thisx, true, openCheck, displayList != hostDisplayList);
 }
 
 uint8_t Rock_RandomizerHoldsItem(CheckIdentity rockIdentity, PlayState* play, bool isBoulder) {

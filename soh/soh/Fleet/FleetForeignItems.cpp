@@ -12,6 +12,7 @@
 
 extern "C" {
 #include "functions.h"
+#include "soh/Enhancements/randomizer/item_category_adj.h"
 }
 
 namespace {
@@ -53,12 +54,26 @@ ForeignItem PresentedItem(const nlohmann::json& foreign) {
 
 GetItemCategory ChestCategory(const std::string& category) {
     static const std::unordered_map<std::string, GetItemCategory> categories = {
-        { "major", ITEM_CATEGORY_MAJOR },        { "mask", ITEM_CATEGORY_MAJOR },
-        { "smallKey", ITEM_CATEGORY_SMALL_KEY }, { "bossKey", ITEM_CATEGORY_BOSS_KEY },
-        { "health", ITEM_CATEGORY_HEALTH },      { "token", ITEM_CATEGORY_SKULLTULA_TOKEN },
+        { "major", ITEM_CATEGORY_MAJOR },
+        { "mask", ITEM_CATEGORY_MAJOR },
+        { "soul", ITEM_CATEGORY_MAJOR },
+        { "smallKey", ITEM_CATEGORY_SMALL_KEY },
+        { "bossKey", ITEM_CATEGORY_BOSS_KEY },
+        { "health", ITEM_CATEGORY_HEALTH },
+        { "token", ITEM_CATEGORY_SKULLTULA_TOKEN },
     };
     const auto found = categories.find(category);
     return found != categories.end() ? found->second : ITEM_CATEGORY_LESSER;
+}
+
+uint8_t ContainerStyleOf(const std::string& category) {
+    static const std::unordered_map<std::string, ContainerStyle> styles = {
+        { "mask", CONTAINER_STYLE_MASK },
+        { "strayFairy", CONTAINER_STYLE_STRAY_FAIRY },
+        { "soul", CONTAINER_STYLE_SOUL },
+    };
+    const auto found = styles.find(category);
+    return found != styles.end() ? found->second : CONTAINER_STYLE_NONE;
 }
 
 void DrawForeignItem(PlayState* play, GetItemEntry* entry) {
@@ -103,6 +118,7 @@ void Register(const std::string& key, const ForeignItem& foreign, const nlohmann
     SOHCustomItemRandomizer randomizer = {};
     randomizer.structSize = sizeof(randomizer);
     randomizer.flags = RandomizerFlags(reward);
+    randomizer.containerStyle = ContainerStyleOf(reward.value("category", ""));
     SOHCustomItemDefinition definition = {};
     definition.structSize = sizeof(definition);
     definition.key = key.c_str();
@@ -152,9 +168,9 @@ void FleetForeignItems_Register(const nlohmann::json& seed) {
         }
         const ForeignItem item = PresentedItem(foreign);
         if (sItems.contains(key)) {
-            CustomItemRegistry_UpdateSeedPresentation(key.c_str(), FoundText(item, foreign).c_str(),
-                                                      RandomizerFlags(foreign),
-                                                      ChestCategory(foreign.value("category", "")));
+            CustomItemRegistry_UpdateSeedPresentation(
+                key.c_str(), FoundText(item, foreign).c_str(), RandomizerFlags(foreign),
+                ChestCategory(foreign.value("category", "")), ContainerStyleOf(foreign.value("category", "")));
             continue;
         }
         Register(key, item, foreign);

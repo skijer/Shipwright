@@ -9,6 +9,8 @@
 
 #include "soh/OTRGlobals.h"
 #include "soh/ModApi/ModApi.h"
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
 #include "soh/ShipInit.hpp"
 #include "soh/Enhancements/randomizer/randomizer.h"
@@ -66,6 +68,104 @@ static ContainerStyle GetCategoryStyle(GetItemCategory category) {
     }
 }
 
+static bool IsRandoItemBetween(const GetItemEntry& item, RandomizerGet first, RandomizerGet last) {
+    return item.modIndex == MOD_RANDOMIZER && item.getItemId >= first && item.getItemId <= last;
+}
+
+static bool IsMask(const GetItemEntry& item) {
+    if (IsRandoItemBetween(item, RG_KEATON_MASK, RG_MASK_OF_TRUTH)) {
+        return true;
+    }
+    if (item.modIndex != MOD_NONE) {
+        return false;
+    }
+    switch (item.getItemId) {
+        case GI_MASK_KEATON:
+        case GI_MASK_SKULL:
+        case GI_MASK_SPOOKY:
+        case GI_MASK_BUNNY:
+        case GI_MASK_GORON:
+        case GI_MASK_ZORA:
+        case GI_MASK_GERUDO:
+        case GI_MASK_TRUTH:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool IsSoul(const GetItemEntry& item) {
+    return IsRandoItemBetween(item, RG_GOHMA_SOUL, RG_GANON_SOUL) ||
+           IsRandoItemBetween(item, RG_SOUL_ENEMY_ANUBIS, RG_SOUL_ENEMY_WOLFOS);
+}
+
+static const SOHCustomItemRandomizer* FindCustomRandomizer(const GetItemEntry& item) {
+    if (!CustomItemRegistry_IsCustomGetItem(&item)) {
+        return nullptr;
+    }
+    const SOHCustomItemDefinition* definition = CustomItemRegistry_FindByRuntimeId(item.tableId);
+    return definition != nullptr ? definition->randomizer : nullptr;
+}
+
+static ContainerStyle GetStyleOf(const GetItemEntry& item, GetItemCategory category) {
+    const SOHCustomItemRandomizer* custom = FindCustomRandomizer(item);
+    const bool declaresStyle = custom != nullptr && custom->containerStyle != CONTAINER_STYLE_NONE &&
+                               custom->containerStyle <= CONTAINER_STYLE_SOUL;
+    if (declaresStyle) {
+        return static_cast<ContainerStyle>(custom->containerStyle);
+    }
+    if (IsMask(item)) {
+        return CONTAINER_STYLE_MASK;
+    }
+    if (IsSoul(item)) {
+        return CONTAINER_STYLE_SOUL;
+    }
+    return GetCategoryStyle(category);
+}
+
+ContainerStyle Randomizer_GetContainerStyle(GetItemEntry item) {
+    return GetStyleOf(item, Randomizer_AdjustItemCategory(item));
+}
+
+ContainerStyle Randomizer_GetBaseContainerStyle(GetItemEntry item) {
+    return GetStyleOf(item, item.getItemCategory);
+}
+
+bool Randomizer_IsContainerStyleShown(void) {
+    if (!CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0)) {
+        return false;
+    }
+    return !CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0) ||
+           CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY);
+}
+
+Gfx* Randomizer_GetContainerPartDL(Actor* actor, ContainerPart part, GetItemEntry item, Gfx* hostDisplayList) {
+    const SOHCustomItemRandomizer* custom = FindCustomRandomizer(item);
+    ContainerStyleDraw draw = {};
+    draw.structSize = sizeof(draw);
+    draw.part = part;
+    draw.style = Randomizer_GetContainerStyle(item);
+    draw.set = custom != nullptr ? custom->containerSet : nullptr;
+    draw.displayList = hostDisplayList;
+    const bool keepsHostStyle = GameInteractor_Should(VB_DRAW_CONTAINER_STYLE, true, actor, &draw);
+    return keepsHostStyle || draw.displayList == nullptr ? hostDisplayList : draw.displayList;
+}
+
+// Draws in the actor's model space, set up as Actor_Draw does before an actor's own draw.
+bool Randomizer_DrawModContainerMarker(Actor* actor, ContainerPart part, GetItemEntry item) {
+    Gfx* displayList = Randomizer_GetContainerPartDL(actor, part, item, nullptr);
+    if (displayList == nullptr) {
+        return false;
+    }
+    Matrix_Push();
+    Matrix_SetTranslateRotateYXZ(actor->world.pos.x, actor->world.pos.y + (actor->shape.yOffset * actor->scale.y),
+                                 actor->world.pos.z, &actor->shape.rot);
+    Matrix_Scale(actor->scale.x, actor->scale.y, actor->scale.z, MTXMODE_APPLY);
+    Gfx_DrawDListOpa(gPlayState, displayList);
+    Matrix_Pop();
+    return true;
+}
+
 static bool IsGoldSkulltula(const Actor* actor) {
     return actor->id == ACTOR_EN_SW && ((actor->params & 0xE000) >> 0xD) != 0;
 }
@@ -99,8 +199,7 @@ static bool IsCheckObtained(const CheckIdentity& identity) {
 }
 
 static uint8_t GetActorContainerStyle(Actor* actor) {
-    if (!IS_RANDO || actor == nullptr ||
-        !CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0)) {
+    if (!IS_RANDO || actor == nullptr || !CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0)) {
         return CONTAINER_STYLE_NONE;
     }
     const CheckIdentity identity = IdentifyActorCheck(actor);
@@ -108,13 +207,11 @@ static uint8_t GetActorContainerStyle(Actor* actor) {
         IsCheckObtained(identity)) {
         return CONTAINER_STYLE_NONE;
     }
-    const bool hidesContents = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0) &&
-                               !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY);
-    if (hidesContents) {
+    if (!Randomizer_IsContainerStyleShown()) {
         return CONTAINER_STYLE_MAJOR;
     }
     const GetItemEntry item = Rando::Context::GetInstance()->GetFinalGIEntry(identity.randomizerCheck, true, GI_NONE);
-    return GetCategoryStyle(Randomizer_AdjustItemCategory(item));
+    return Randomizer_GetContainerStyle(item);
 }
 
 static void PublishContainerStyleService() {
