@@ -247,6 +247,12 @@ jobs:
       if: matrix.platform == 'android_arm64'
       shell: bash
       run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" > /dev/null'
+    - name: Prepare the Android API 24 unwind runtime
+      if: matrix.platform == 'android_arm64'
+      shell: bash
+      run: |
+        bash trusted/mod-sdk/ci/android/prepare_unwind.sh "$ANDROID_HOME/ndk/26.0.10792818" \
+            "$GITHUB_WORKSPACE/android-unwind" trusted/mod-sdk/ci/android/read_sigreturn.c
     - name: Get the matching Android host SDK
       if: matrix.platform == 'android_arm64'
       shell: bash
@@ -288,7 +294,8 @@ jobs:
         if [ "${{ matrix.platform }}" = "android_arm64" ]; then
           ANDROID_ARGS=(-DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.0.10792818/build/cmake/android.toolchain.cmake"
                         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_shared
-                        -DUNBOUND_ANDROID_HOST_LIBRARY="$GITHUB_WORKSPACE/external/android-host/libsoh.so")
+                        -DUNBOUND_ANDROID_HOST_LIBRARY="$GITHUB_WORKSPACE/external/android-host/libsoh.so"
+                        -DCMAKE_MODULE_LINKER_FLAGS="-L$GITHUB_WORKSPACE/android-unwind")
         fi
         cmake -S trusted/mod-sdk/ci/signing -B build -DCMAKE_BUILD_TYPE=Release "${ANDROID_ARGS[@]}" \
               -DUNBOUND_ROOT="$GITHUB_WORKSPACE/${UNBOUND_HEADERS:-external/Unbound}" \
