@@ -14,6 +14,7 @@ sys.path.insert(0, str(TOOLS))
 
 import build_catalog  # noqa: E402
 import check_mod_binary  # noqa: E402
+import drop_failed_android  # noqa: E402
 import mod_signature  # noqa: E402
 import otex  # noqa: E402
 import release_manifest  # noqa: E402
@@ -518,6 +519,56 @@ class BuildCatalogTests(unittest.TestCase):
                                          encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "nope"):
             build_catalog.read_packs(mods)
+
+
+class AndroidFailureTests(unittest.TestCase):
+    def setUp(self):
+        self.workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(self.workspace.cleanup)
+        self.root = Path(self.workspace.name)
+
+    def package(self, platform, mod_id, version="1.0"):
+        path = self.root / f"mods-{platform}" / f"{mod_id}.o2r"
+        path.parent.mkdir(exist_ok=True)
+        binary = f"bin/{platform}/{mod_id}"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("manifest.json", json.dumps({"name": mod_id, "version": version,
+                                                          "binaries": {platform: binary}}))
+            archive.writestr(binary, b"payload")
+        return path
+
+    def drop(self, refused=()):
+        with patch.object(check_mod_binary, "check_package",
+                          side_effect=lambda package: ["imports syscall"] if package.stem in refused else []):
+            return drop_failed_android.drop_failed(self.root)
+
+    def test_only_the_failed_android_packages_are_dropped(self):
+        for mod_id in ("whip", "spinner", "somaria", "shovel", "trident"):
+            self.package("windows_x64", mod_id)
+            self.package("linux_x64", mod_id)
+        good = self.package("android_arm64", "whip")
+        refused = self.package("android_arm64", "somaria")
+        mismatched = self.package("android_arm64", "shovel", version="2.0")
+        corrupt = self.package("android_arm64", "trident")
+        corrupt.write_bytes(b"not a zip")
+        self.assertEqual(self.drop(refused={"somaria"}), {
+            "spinner": drop_failed_android.NOT_BUILT, "somaria": drop_failed_android.REFUSED,
+            "shovel": drop_failed_android.REFUSED, "trident": drop_failed_android.REFUSED})
+        self.assertTrue(good.is_file())
+        self.assertFalse(refused.exists() or mismatched.exists() or corrupt.exists())
+        self.assertEqual(len(list(self.root.glob("mods-windows_x64/*.o2r"))), 5)
+
+    def test_every_mod_is_named_when_android_produced_nothing(self):
+        self.package("windows_x64", "whip")
+        self.assertEqual(self.drop(), {"whip": drop_failed_android.NOT_BUILT})
+
+    def test_the_issue_names_only_published_mods_without_android(self):
+        lines = build_catalog.summarize_android(["whip", "somaria"], {
+            "whip": drop_failed_android.NOT_BUILT, "somaria": drop_failed_android.REFUSED,
+            "held": drop_failed_android.NOT_BUILT})
+        self.assertEqual(lines[1:], ["- the Android build failed: whip",
+                                     "- the Android package did not pass the binary checks: somaria"])
+        self.assertEqual(build_catalog.summarize_android(["whip"], {}), [])
 
 
 class PackMetadataTests(unittest.TestCase):

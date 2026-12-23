@@ -26,7 +26,7 @@ Before enabling, the maintainer must supply a host SDK built from the exact `unb
 - `libsoh.so`: matching ARM64 Android game library.
 - `android-host.json`: `source_commit` (full source Git SHA), `abi` (`arm64-v8a`), `min_api` (`24`), and `sha256` (the library hash).
 
-The workflow verifies the revision, ABI and hash and copies only the named library; it does not execute SDK code. Missing or mismatched SDKs fail the Android build rather than silently signing an incompatible package. Desktop submissions are unaffected while Android is disabled. Some mods will need Android-specific changes before enabling Android for all signing requests; an initial pilot should use compatible submissions.
+The workflow verifies the revision, ABI and hash and copies only the named library; it does not execute SDK code. Missing or mismatched SDKs fail the Android build rather than silently signing an incompatible package. An Android failure never holds back the desktop release: the mods that did not build or were refused by the binary check are published without an Android binary, and the answer on their signing issue names them. Desktop submissions are unaffected while Android is disabled. Some mods will need Android-specific changes before enabling Android for all signing requests; an initial pilot should use compatible submissions.
 
 This PR provides the mod-building/publishing path. Producing a matching Android application and its SDK artifact remains a prerequisite, not an existing output of the desktop `generate-builds` workflow. An upstream-supported Android host and maintainer activation are required for NEI-Store Android availability.
 

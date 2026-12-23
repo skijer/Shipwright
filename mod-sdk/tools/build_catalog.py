@@ -7,6 +7,7 @@ import time
 import zipfile
 from pathlib import Path
 
+import drop_failed_android
 import mod_signature
 
 CATALOG_FORMAT = 1
@@ -42,6 +43,13 @@ def source_hashes(mods_directory):
                  for path in sorted(mod.rglob("*")) if path.is_file()}
         hashes[mod.name] = mod_signature.content_hash(files)
     return hashes
+
+
+# The issue only gets these fixed texts: a symbol name from a submitted binary could forge a signing marker there.
+ANDROID_FAILURES = {
+    drop_failed_android.NOT_BUILT: "the Android build failed",
+    drop_failed_android.REFUSED: "the Android package did not pass the binary checks",
+}
 
 
 # Third-party libraries a mod carries unchanged ("vendored" in its manifest). The analyzers skip them; the
@@ -251,13 +259,26 @@ def set_listed(catalog, issue, mod_id, listed):
     return catalog
 
 
-def summarize(plan_result, catalog):
+def summarize_android(published, failures):
+    failed = {mod: reason for mod, reason in failures.items() if mod in published}
+    if not failed:
+        return []
+    lines = ["⚠ Published without Android, desktop is not affected:"]
+    for reason, explanation in ANDROID_FAILURES.items():
+        mods = [mod for mod in sorted(failed) if failed[mod] == reason]
+        if mods:
+            lines.append(f"- {explanation}: {', '.join(mods)}")
+    return lines
+
+
+def summarize(plan_result, catalog, android_failures):
     lines = []
     if plan_result["publish"]:
         published = [f"[{catalog['mods'][mod]['name']} {catalog['mods'][mod]['version']}]"
                      f"({catalog['mods'][mod]['build']['url']})"
                      for mod in plan_result["publish"]]
         lines.append("✔ Signed and in the store: " + ", ".join(published))
+    lines += summarize_android(plan_result["publish"], android_failures)
     if plan_result["unchanged"]:
         lines.append("Unchanged, so not signed again: " + ", ".join(plan_result["unchanged"]))
     for mod, permissions in plan_result["held"].items():
@@ -305,6 +326,7 @@ def main():
     apply_parser.add_argument("--signed", type=Path, required=True)
     apply_parser.add_argument("--source-hashes", type=Path, required=True)
     apply_parser.add_argument("--packs", type=Path)
+    apply_parser.add_argument("--android-failures", type=Path)
     apply_parser.add_argument("--links", type=Path)
     apply_parser.add_argument("--issue", type=int, required=True)
     apply_parser.add_argument("--repository", required=True)
@@ -343,7 +365,8 @@ def main():
                         read_json(args.source_hashes, {}), read_json(args.packs, []), read_json(args.links, []),
                         args.release_base.rstrip("/"))
         write_json(args.output, catalog)
-        args.summary.write_text(summarize(plan_result, catalog) + "\n", encoding="utf-8")
+        summary = summarize(plan_result, catalog, read_json(args.android_failures, {}))
+        args.summary.write_text(summary + "\n", encoding="utf-8")
     else:
         name, _, mod_id = args.command.partition(":")
         if name in ("pack", "unpack", "mod-icon"):

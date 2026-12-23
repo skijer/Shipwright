@@ -170,6 +170,8 @@ jobs:
         # Enable only after a matching Android host SDK is published by generate-builds.
         include: ${{ fromJSON(vars.UNBOUND_ANDROID_MODS == 'true' && '[{"os":"windows-latest","platform":"windows_x64"},{"os":"ubuntu-22.04","platform":"linux_x64"},{"os":"macos-15-intel","platform":"darwin"},{"os":"ubuntu-22.04","platform":"android_arm64"}]' || '[{"os":"windows-latest","platform":"windows_x64"},{"os":"ubuntu-22.04","platform":"linux_x64"},{"os":"macos-15-intel","platform":"darwin"}]') }}
     runs-on: ${{ matrix.os }}
+    # Desktop packages are published even when Android fails; the issue's answer names the mods left without it.
+    continue-on-error: ${{ matrix.platform == 'android_arm64' }}
     permissions:
       contents: read
       actions: read
@@ -300,8 +302,13 @@ jobs:
         cmake -S trusted/mod-sdk/ci/signing -B build -DCMAKE_BUILD_TYPE=Release "${ANDROID_ARGS[@]}" \
               -DUNBOUND_ROOT="$GITHUB_WORKSPACE/${UNBOUND_HEADERS:-external/Unbound}" \
               -DUNBOUND_SIGNED_MODS_DIR="$GITHUB_WORKSPACE/submitted/$DIRECTORY" $IMPORT_LIBRARY
-        cmake --build build --config Release --parallel
+        KEEP_GOING=()
+        if [ "${{ matrix.platform }}" = "android_arm64" ]; then
+          KEEP_GOING=(-- -k)
+        fi
+        cmake --build build --config Release --parallel "${KEEP_GOING[@]}"
     - name: Upload packages
+      if: success() || (matrix.platform == 'android_arm64' && !cancelled())
       uses: actions/upload-artifact@v7
       with:
         name: mods-${{ matrix.platform }}
@@ -332,6 +339,16 @@ jobs:
       with:
         pattern: mods-*
         path: platform-packages
+    - name: Drop the Android packages that cannot be signed
+      if: vars.UNBOUND_ANDROID_MODS == 'true'
+      run: python trusted/mod-sdk/tools/drop_failed_android.py platform-packages --output android-failures.json
+    - name: Upload the Android failures
+      if: vars.UNBOUND_ANDROID_MODS == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: android-failures
+        path: android-failures.json
+        retention-days: 1
     - name: Merge into one package per mod
       run: |
         mkdir -p universal
@@ -381,6 +398,11 @@ jobs:
       with:
         name: store-inputs
         path: store-inputs
+    - name: Download the Android failures
+      if: vars.UNBOUND_ANDROID_MODS == 'true'
+      uses: actions/download-artifact@v7
+      with:
+        name: android-failures
     - name: Read the current catalog
       env:
         GH_TOKEN: ${{ github.token }}
@@ -447,7 +469,7 @@ jobs:
                --links trusted/.github/mod-signing/store-links.json --issue "$ISSUE" --repository "$REPOSITORY" \
                --directory "$DIRECTORY" --commit "$COMMIT" --author "$AUTHOR" \
                --release-base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$STORE_RELEASE" \
-               --output payload.json --summary summary.md
+               --android-failures android-failures.json --output payload.json --summary summary.md
         python trusted/mod-sdk/tools/mod_signature.py sign-document payload.json --kind catalog --output catalog.json
         gh release upload "$STORE_RELEASE" catalog.json --repo "$GITHUB_REPOSITORY" --clobber
     - name: Upload the summary
