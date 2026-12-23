@@ -46,3 +46,19 @@ and checks the host manifest against the port headers used to compile the mod.
 A mismatched revision or expired artifact fails the Android job. Clear the
 variable to use the same-repository SDK flow again. The Android enable switch
 applies to queued signing requests as usual, so coordinate the pilot with the queue.
+
+### C++ exception unwinding on API 24
+
+The pinned NDK 26 ARM64 static unwinder calls the generic `syscall` entry
+point to probe two instructions at the current signal-return trampoline.
+That import is forbidden by the mod binary validator even when it is
+introduced by the toolchain. For the signing build, prepare the audited
+runtime archive in `mod-sdk/ci/android` and add its directory to the
+Android module link flags. The script checks the original archive hash
+and changes only the runtime's reference. Its hidden helper uses the
+API 23+ libc wrapper and accepts only an eight-byte read from the same
+process with the expected syscall number and arguments. Mod-supplied
+raw syscall imports still fail the existing binary validator.
+
+The signing workflow prepares this archive before building Android mods.
+The NDK revision and hash must be reviewed together when upgrading.
