@@ -42,3 +42,28 @@ Grass* for grass, *Shuffle Pots* for pots, and so on, including the *Dungeons* a
 keeps its vanilla item.
 
 Each check has its own collected flag, saved by its id.
+
+## Checks your mod awards itself
+
+A check that no actor holds (a minigame prize, a reward for a mod's own quest) is registered from code instead, in
+`ModInit`:
+
+```c
+SOHRandoCheckDefinition prize = { sizeof(SOHRandoCheckDefinition) };
+prize.key = "yourname.archery_prize";
+prize.name = "Market Archery Prize";
+prize.scene = SCENE_MARKET_DAY;
+prize.region = "RR_THE_MARKET";
+prize.logic = "child";               // the dungeon condition language; NULL or "" for none
+prize.optionKey = "yourname.shuffle_prizes";
+prize.optionValues = 1 << 1;         // shuffled when that option's value is 1
+int32_t check = sApi->RegisterRandoCheck(&prize);
+```
+
+It joins the seed only when the option's chosen value has its bit set in `optionValues`. When the player earns it,
+`AwardRandoCheck(check)` hands over whatever the seed placed there, through the randomizer's own item queue (false
+when the check is not shuffled, already obtained or already queued). `IsRandoCheckObtained(check)` reads its saved
+flag, `GetRandoCheckId(key)` finds it again, and `GetRandoCheckItemCategory(check)` tells what kind of item it holds
+(`ITEM_CATEGORY_*`, or `SOH_RANDO_CHECK_NO_CATEGORY` when it holds nothing) so the prize can look the part.
+`DrawRandoItem(randoGet, actor)` draws any item, the game's or a mod's, at the current matrix, as a check holding it
+shows it.

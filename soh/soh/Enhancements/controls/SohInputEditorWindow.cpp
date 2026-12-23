@@ -5,6 +5,7 @@
 
 #include "SohInputEditorWindow.h"
 #include "soh/OTRGlobals.h"
+#include "soh/ModApi/ModButtons/ModButtons.h"
 #include "soh/SohGui/SohMenu.h"
 #include "soh/SohGui/SohGui.hpp"
 #include "soh/cvar_prefixes.h"
@@ -1623,6 +1624,10 @@ void SohInputEditorWindow::DrawLinkTab() {
         if (ImGui::CollapsingHeader("Modifier Buttons")) {
             DrawButtonLine("M1", portIndex, BTN_CUSTOM_MODIFIER1);
             DrawButtonLine("M2", portIndex, BTN_CUSTOM_MODIFIER2);
+            for (const ModModifierButton& button : ModButtons_GetAll()) {
+                ImGui::TextWrapped("%s: %s", button.name.c_str(), button.label.c_str());
+                DrawButtonLine(button.name.c_str(), portIndex, button.mask);
+            }
         }
 
         if (ImGui::CollapsingHeader("Ocarina Controls")) {

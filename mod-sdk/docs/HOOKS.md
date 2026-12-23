@@ -27,6 +27,7 @@ The ones most mods need:
 | `OnPlayerPostLimbDraw(play, player, limb)` | After each of Link's limbs is drawn. | Draw things in Link's hands with the limb's matrix. |
 | `OnPausePlayerResolveLimbDraw` / `OnPausePlayerPostLimbDraw` | The same, for the Equipment page's Link preview. | Register your pure drawing callbacks here too so worn gear shows in the preview; never ones that move colliders, spawn effects or capture matrices. The player wears the preview's hands, sheath and shield meanwhile. |
 | `OnPausePlayerResolveSkeleton(skeleton, dListCount)` | Before the preview draws. | Swap the preview's whole skeleton, as forms do. |
+| `OnActorDrawBegin(actor, play)` | Right before an actor that will be drawn draws. | Set up state its draw reads (segments, colours). |
 | `OnActorDrawEnd(actor, play)` | After an actor is drawn. | Draw over an actor (filter by `ACTOR_PLAYER` for Link). |
 | `OnPlayDrawEnd()` | After the world is drawn. | Full-screen effects. |
 | `OnInterfaceDrawEnd(play)` | After the HUD, in a 320×240 orthographic space. | Custom HUD, radial menus, maps. |
@@ -36,6 +37,7 @@ The ones most mods need:
 | `OnResolveCustomGetItem` | A custom pickup is about to be announced. | Decide what a variable pickup gives. |
 | `OnLoadGame(fileNum)` / `OnSaveFile(fileNum, section)` | A save is loaded / written. | Reset or persist per-file state. |
 | `OnGameFrameUpdate()` | Once per game frame, anywhere. | Refresh state that is not tied to gameplay. |
+| `OnOcarinaInput()` | After the ocarina reads the pad, on the thread that updates the ocarina. | Read or force ocarina state (`sIsOcarinaInputEnabled`…); hand data to the game thread through atomics. |
 
 Hook callbacks run on the game thread, in registration order, after the game's own subscribers.
 
@@ -57,6 +59,23 @@ sApi->RegisterVB(VB_CRAWL, AllowCrawlWhileGripping);
 ```
 
 Mod callbacks run after every built-in handler (the randomizer's included), so a mod has the final say.
+
+Code shared with 2Ship, or written against a newer host, asks for a behaviour by its enum name instead:
+
+```c
+if (SOH_MOD_API_HAS(sApi, RegisterVBByName)) {
+    sApi->RegisterVBByName("VB_CRAWL", AllowCrawlWhileGripping); // false when this host has no such behaviour
+}
+```
+
+`HasVanillaBehavior(name)` answers without registering, and `GetHostGame()` returns `"oot"` here (`"mm"` on 2Ship).
+A mod that cannot work without some behaviours lists them in `ModGetRequirements`, next to its hooks; the host then
+refuses to load it where one is missing:
+
+```c
+static const char* const kBehaviors[] = { "VB_CRAWL" };
+static const SOHModRequirements kRequirements = { sizeof(SOHModRequirements), kHooks, 1, kBehaviors, 1 };
+```
 
 ## Services
 
@@ -95,6 +114,20 @@ if (SOH_MOD_API_HAS(sApi, GetGamepadStick) && sApi->IsGamepadConnected(0)) {
     sApi->GetGamepadStick(0, SOH_GAMEPAD_STICK_RIGHT, &x, &y); // -1..1, up and right positive
 }
 ```
+
+A mod with a button of its own (a radial menu, a quick action) claims a modifier button instead of taking one of
+the game's:
+
+```c
+uint32_t mask = SOH_MOD_API_HAS(sApi, RegisterModifierButton)
+                    ? sApi->RegisterModifierButton("yourname.wheel", "Open the item wheel")
+                    : 0;
+if (mask != 0 && CHECK_BTN_ALL(play->state.input[0].press.button, mask)) {
+}
+```
+
+The host hands out M3 to M8 and lists each under its label in the controller window, unbound until the player binds
+it there; `0` means none is left. The same key gets the same button in later sessions.
 
 Bits follow the Xbox layout whatever the gamepad; `LT`/`RT` turn on past the mapper's trigger threshold. Several
 gamepads on one port add their buttons together. Both reads return nothing while game input is blocked (unfocused
@@ -166,6 +199,34 @@ sApi->RegisterMenuWidget(&volume);
 `RegisterLayoutPage` adds a page to the pause menu with its own grid, `PlaceLayoutItem(itemKey, pageKey, cell)`
 sets default cells (also for vanilla entries, `vanilla.<kind>.<slot>`, to regroup the OoT grid into wheels), and
 `RegisterLayoutVanilla` shows a vanilla slot on your page. Players rearrange everything in *Mods Items Layout*.
+
+`GetShownLayoutPage()` is the key of the mod page the pause menu shows right now, `NULL` on a page the game draws
+itself. A page that wants Link on it calls `DrawPlayerPreview(play, &preview)` from `OnInterfaceDrawEnd`, with
+`preview` the rectangle (screen pixels) to draw the Equipment page's Link preview in, on its dark backdrop. It draws once per frame at
+most, and nothing while the menu opens, closes or turns pages.
+
+### Ocarina songs
+
+A custom item can teach a song of its own. While the item is owned, playing its notes in free play plays the song:
+
+```c
+static const OcarinaNote kNotes[] = {
+    { OCARINA_PITCH_D4, 30, 80, 0, 0 }, { OCARINA_PITCH_F4, 30, 80, 0, 0 }, { OCARINA_PITCH_D5, 60, 80, 0, 0 },
+    { OCARINA_PITCH_NONE, 0, 0, 0, 0 },
+};
+SOHOcarinaSongDefinition song = { 0 };
+song.itemKey = "yourname.song_of_soaring";
+song.notes = kNotes;                  // ends with a zero-length note; 1 to 8 pitched notes
+song.playedMessageId = sApi->GetMessageId("yourname.played_soaring"); // 0: the plain ocarina box
+song.fanfareSeqId = NA_BGM_OCA_SUNS;   // 0: no fanfare
+song.onPlayed = OnSoaringPlayed;      // and/or effectActorId and effectParams, spawned on Link
+int8_t slot = sApi->RegisterOcarinaSong(&song);
+```
+
+The game replays the notes, plays the fanfare and shows the message as it does for its own songs, then calls
+`onPlayed`; a form that sings its songs sings this one too. A game song with the same notes wins. Song prompts (the
+Royal Tomb, a scarecrow) ask for the game's songs only. `FindOcarinaSong(itemKey)` returns the slot again; eight
+mod songs fit.
 
 ### SoH's windows
 

@@ -49,3 +49,6 @@ void WaitForRandoGeneration();
 #ifdef __cplusplus
 }
 #endif
+
+// Gives the item placed at rc the way a collected check does, once Link is free to receive it.
+void Randomizer_QueueCheck(RandomizerCheck rc);

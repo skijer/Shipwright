@@ -24,7 +24,9 @@ Z64Items_Register(sApi, &lantern);
 `z64items.h` is header-only: link the `z64items` target and include it. Every helper just fills a field of
 `SOHCustomItemDefinition` (`soh/soh/ModApi/CustomItemRegistry/CustomItemRegistry.h`), so you can also set fields
 by hand. A zeroed definition with only `structSize`, `key`, `iconPath` and `namePath` is a valid item that can be
-owned but not used. The host copies the definition and its strings once, at registration.
+owned but not used. The host copies the definition and its strings once, at registration; afterwards
+`SetCustomItemIconPath(key, path)` and `SetCustomItemNamePath(key, path)` swap its icon and name texture (an item
+whose look follows an upgrade), as `SetCustomItemText` does its texts.
 
 | Helper | Field(s) | Meaning |
 |---|---|---|

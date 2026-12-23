@@ -16,6 +16,11 @@
 #include "soh/Enhancements/randomizer/static_data.h"
 #include "soh/Enhancements/randomizer/3drando/item_pool.hpp"
 
+extern "C" {
+#include "functions.h"
+#include "variables.h"
+}
+
 namespace {
 
 constexpr int32_t ModRandoGetBase = RG_MAX + 1;
@@ -256,4 +261,16 @@ void RandoItems_OwnNativeTwin(int32_t nativeItem) {
             CustomItemRegistry_SetOwned(item.key.c_str(), true);
         }
     }
+}
+
+void RandoItems_DrawAny(int32_t randoGet, Actor* actor) {
+    const bool isKnownItem = (randoGet > RG_NONE && randoGet < RG_MAX) || Find(randoGet) != nullptr;
+    if (gPlayState == nullptr || !isKnownItem) {
+        return;
+    }
+    const GetItemEntry entry = Rando::StaticData::RetrieveItem(static_cast<RandomizerGet>(randoGet)).GetGIEntry_Copy();
+    if (actor != nullptr) {
+        EnItem00_CustomItemsParticles(actor, gPlayState, entry);
+    }
+    GetItemEntry_Draw(gPlayState, entry);
 }

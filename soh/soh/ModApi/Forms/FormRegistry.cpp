@@ -39,7 +39,6 @@ namespace {
 constexpr const char* SaveSection = "forms";
 
 // Published by mm_assets, which owns the Majora's Mask voices.
-constexpr const char* SongJingleService = "mm.ocarina.jingle";
 constexpr const char* OcarinaNoteService = "mm.ocarina.note";
 
 struct RegisteredForm {
@@ -724,19 +723,6 @@ uint8_t FormRegistry_GetWornMask(void) {
 
 uint8_t FormRegistry_GetOcarinaInstrument(void) {
     return sActiveForm == nullptr ? OCARINA_INSTRUMENT_OFF : sActiveForm->definition.ocarinaInstrument;
-}
-
-uint8_t FormRegistry_GetSongVoice(void) {
-    return sActiveForm == nullptr ? 0 : sActiveForm->definition.songVoice;
-}
-
-bool FormRegistry_PlaySongJingle(int32_t song) {
-    const uint8_t voice = FormRegistry_GetSongVoice();
-    if (voice == 0) {
-        return false;
-    }
-    auto sing = reinterpret_cast<bool (*)(uint8_t, int32_t)>(ModApi_Get()->FindService(SongJingleService));
-    return sing != nullptr && sing(voice, song);
 }
 
 bool FormRegistry_HasSongVoice(void) {

@@ -27,6 +27,7 @@
 #include "soh/ModApi/ModQuests/ModQuests.h"
 #include "soh/ModApi/ModStore/ModStore.h"
 #include "soh/ModApi/ModCounters/ModCounters.h"
+#include "soh/ModApi/ModButtons/ModButtons.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/ActorRegistry/ActorRegistry.h"
 #include "soh/ActorDB.h"
@@ -349,12 +350,12 @@ bool RegisterHookForPtrByName(const char* name, uintptr_t ptr, void* callback) {
     return true;
 }
 
-bool RegisterVB(GIVanillaBehavior flag, SOHVbCallback callback) {
+bool BindVB(GIVanillaBehavior flag, SOHVbCallback callback, const void* caller) {
     if (callback == nullptr) {
         return false;
     }
 
-    const bool* isAwake = GetCallerAwakeFlag(MOD_CALLER_ADDRESS(), "");
+    const bool* isAwake = GetCallerAwakeFlag(caller, "");
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnModVanillaBehavior>(
         flag, [callback, isAwake](GIVanillaBehavior, bool* should, va_list originalArgs) {
             if (isAwake != nullptr && !*isAwake) {
@@ -366,6 +367,35 @@ bool RegisterVB(GIVanillaBehavior flag, SOHVbCallback callback) {
             va_end(args);
         });
     return true;
+}
+
+bool RegisterVB(GIVanillaBehavior flag, SOHVbCallback callback) {
+    return BindVB(flag, callback, MOD_CALLER_ADDRESS());
+}
+
+const std::unordered_map<std::string, GIVanillaBehavior>& VanillaBehaviorEntries() {
+    static const std::unordered_map<std::string, GIVanillaBehavior> entries = {
+#define UNBOUND_BEHAVIOR(name) { #name, name },
+#include "VanillaBehaviorNames.inc"
+#undef UNBOUND_BEHAVIOR
+    };
+    return entries;
+}
+
+bool HasVanillaBehavior(const char* name) {
+    return name != nullptr && VanillaBehaviorEntries().contains(name);
+}
+
+bool RegisterVBByName(const char* name, SOHVbCallback callback) {
+    if (name == nullptr || callback == nullptr) {
+        return false;
+    }
+    const auto entry = VanillaBehaviorEntries().find(name);
+    return entry != VanillaBehaviorEntries().end() && BindVB(entry->second, callback, MOD_CALLER_ADDRESS());
+}
+
+const char* GetHostGame() {
+    return "oot";
 }
 
 bool HasHook(const char* name) {
@@ -578,6 +608,23 @@ SOHModApi BuildTable() {
     api.GetGamepadStick = ModGamepad_GetStick;
     api.RequestMusicDuck = MusicDuck_Request;
     api.ReleaseMusicDuck = MusicDuck_Release;
+    api.SetCustomItemIconPath = CustomItemRegistry_SetIconPath;
+    api.SetCustomItemNamePath = CustomItemRegistry_SetNamePath;
+    api.HasModArchiveFile = UserFiles_HasModArchiveFile;
+    api.HasVanillaBehavior = HasVanillaBehavior;
+    api.RegisterVBByName = RegisterVBByName;
+    api.GetHostGame = GetHostGame;
+    api.RegisterModifierButton = ModButtons_Register;
+    api.GetShownLayoutPage = ModLayout_GetShownPage;
+    api.DrawPlayerPreview = ModLayout_DrawPlayerPreview;
+    api.RegisterRandoCheck = RandoChecks_Register;
+    api.GetRandoCheckId = RandoChecks_GetId;
+    api.IsRandoCheckObtained = RandoChecks_IsObtained;
+    api.AwardRandoCheck = RandoChecks_Award;
+    api.GetRandoCheckItemCategory = RandoChecks_GetItemCategory;
+    api.DrawRandoItem = RandoItems_DrawAny;
+    api.RegisterOcarinaSong = OcarinaSongRegistry_Register;
+    api.FindOcarinaSong = OcarinaSongRegistry_FindByItem;
     return api;
 }
 

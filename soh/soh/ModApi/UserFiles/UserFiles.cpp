@@ -357,3 +357,11 @@ void UserFiles_ApplyPending(const std::filesystem::path& modsDirectory) {
         SPDLOG_INFO("[UserFiles] Installed '{}'", target.string());
     }
 }
+
+extern "C" bool UserFiles_HasModArchiveFile(const char* fileName) {
+    if (fileName == nullptr || !IsPlainFileName(fileName) || std::filesystem::path(fileName).extension() != ".o2r") {
+        return false;
+    }
+    std::error_code error;
+    return std::filesystem::is_regular_file(ModLoader_GetModsDirectory() / fileName, error);
+}

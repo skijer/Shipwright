@@ -19,6 +19,8 @@ int32_t RandoItems_GetAt(uint32_t index);
 
 bool RandoItems_IsOwned(int32_t randoGet, SOHRandoInfBank bank);
 void RandoItems_SetOwned(int32_t randoGet, SOHRandoInfBank bank, bool state);
+// Draws any item, built-in or a mod's, as a check holding it shows it, at the current matrix.
+void RandoItems_DrawAny(int32_t randoGet, struct Actor* actor);
 
 #ifdef __cplusplus
 }

@@ -18,6 +18,7 @@ int32_t DungeonRegistry_ResolveKeyScene(int32_t sceneNum);
 #include <vector>
 
 #include "soh/Enhancements/randomizer/randomizerTypes.h"
+#include "soh/ModApi/ModDungeons/RandoChecks.h"
 
 namespace Rando {
 class Location;
@@ -70,6 +71,8 @@ void DungeonRegistry_ForEachItemLocation(const std::function<void(Rando::ItemLoc
 RandomizerCheck DungeonRegistry_FindCheckBySceneFlag(int16_t sceneNum, int16_t flagType, int16_t flag);
 // A check the enemy's kind awards wherever it spawns; RC_UNKNOWN_CHECK if it cannot be registered.
 RandomizerCheck DungeonRegistry_RegisterEnemyDropCheck(const char* key, const char* name, int16_t actorId);
+// A check its mod awards through RandoChecks_Award; RC_UNKNOWN_CHECK if it cannot be registered.
+RandomizerCheck DungeonRegistry_RegisterAwardedCheck(const SOHRandoCheckDefinition& definition);
 #endif
 
 #endif

@@ -245,6 +245,10 @@ void GameInteractor_ExecuteOnOcarinaNote(uint8_t note, float modulator, int8_t b
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnOcarinaNote>(note, modulator, bend);
 }
 
+void GameInteractor_ExecuteOnOcarinaInput(void) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnOcarinaInput>();
+}
+
 void GameInteractor_ExecuteOnOcarinaPlaybackNote(uint8_t note, float modulator) {
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnOcarinaPlaybackNote>(note, modulator);
 }
@@ -319,6 +323,12 @@ bool GameInteractor_ExecuteOnActorDraw(Actor* actor, PlayState* play) {
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnActorDraw>(actor, play, &drawVanilla);
     GameInteractor::Instance->ExecuteHooksForID<GameInteractor::OnActorDraw>(actor->id, actor, play, &drawVanilla);
     return drawVanilla;
+}
+
+void GameInteractor_ExecuteOnActorDrawBegin(Actor* actor, PlayState* play) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnActorDrawBegin>(actor, play);
+    GameInteractor::Instance->ExecuteHooksForID<GameInteractor::OnActorDrawBegin>(actor->id, actor, play);
+    GameInteractor::Instance->ExecuteHooksForPtr<GameInteractor::OnActorDrawBegin>((uintptr_t)actor, actor, play);
 }
 
 void GameInteractor_ExecuteOnActorDrawEnd(Actor* actor, PlayState* play) {

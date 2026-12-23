@@ -114,6 +114,8 @@ struct ModCheck {
     int32_t vanillaRegion = RR_NONE;
     uint16_t randoInf = RANDO_INF_CUSTOM_NONE;
     std::string shuffleOption;
+    // Set on a check its mod awards: the seed takes it when shuffleOption's value has its bit here.
+    uint32_t optionValues = 0;
 };
 
 struct ModEvent {
@@ -445,10 +447,18 @@ bool IsEnemyDropShuffled(const ModCheck& check) {
     return areDropsShuffled && RegionTable_IsEnemyDropPlaced(check.location.GetRandomizerCheck());
 }
 
+bool IsAwardedCheckSelected(const ModCheck& check) {
+    const uint8_t value = RandoOptions_GetForSeed(check.shuffleOption.c_str());
+    return value < 32 && (check.optionValues & (1u << value)) != 0;
+}
+
 bool IsOverworldCheckShuffled(const ModCheck& check) {
     const RandomizerCheckType type = check.location.GetRCType();
     if (type == RCTYPE_ENEMY_DROP) {
         return IsEnemyDropShuffled(check);
+    }
+    if (check.optionValues != 0) {
+        return IsAwardedCheckSelected(check);
     }
     const TypeShuffleRule* rule = nullptr;
     for (const TypeShuffleRule& candidate : kTypeShuffleRules) {
@@ -974,6 +984,42 @@ RandomizerCheck DungeonRegistry_RegisterEnemyDropCheck(const char* key, const ch
                                      SCENE_ID_MAX, 0, name, name, RHT_NONE, RG_NONE, false, collection);
     check.itemLocation = Rando::ItemLocation(rc);
     Rando::StaticData::locationNameToEnum[name] = rc;
+    sChecks.push_back(std::move(check));
+    return rc;
+}
+
+RandomizerCheck DungeonRegistry_RegisterAwardedCheck(const SOHRandoCheckDefinition& definition) {
+    const std::optional<RandomizerRegion> region = RandoEnumFromName<RandomizerRegion>(definition.region);
+    if (!region.has_value() || Rando::StaticData::locationNameToEnum.contains(definition.name)) {
+        SPDLOG_ERROR("[DungeonRegistry] check '{}' needs a vanilla region (RR_*) and a name no other check has",
+                     definition.key);
+        return RC_UNKNOWN_CHECK;
+    }
+    const uint16_t randoInf = RandoInfCustom_Register((std::string(CheckFlagPrefix) + definition.key).c_str());
+    if (randoInf == RANDO_INF_CUSTOM_NONE) {
+        return RC_UNKNOWN_CHECK;
+    }
+    const RandomizerCheck rc = static_cast<RandomizerCheck>(CheckBase + static_cast<int32_t>(sChecks.size()));
+    ModCheck check;
+    check.dungeon = NoDungeon;
+    check.logicText = definition.logic != nullptr ? definition.logic : "";
+    check.scene = definition.scene;
+    check.flagType = -1;
+    check.flag = -1;
+    check.vanillaRegion = *region;
+    check.randoInf = randoInf;
+    check.shuffleOption = definition.optionKey;
+    check.optionValues = definition.optionValues;
+    const auto collection =
+        Rando::SpoilerCollectionCheck::RandomizerInf(static_cast<uint16_t>(RAND_INF_MAX + randoInf));
+    check.location = Rando::Location(rc, RCQUEST_BOTH, RCTYPE_STANDARD, FindSceneArea(definition.scene),
+                                     ACTOR_EN_ITEM00, static_cast<SceneID>(definition.scene), 0, definition.name,
+                                     definition.name, RHT_NONE, RG_NONE, false, collection);
+    check.itemLocation = Rando::ItemLocation(rc);
+    if (!Compile(check.logic, check.logicText, NoDungeon, definition.name)) {
+        return RC_UNKNOWN_CHECK;
+    }
+    Rando::StaticData::locationNameToEnum[definition.name] = rc;
     sChecks.push_back(std::move(check));
     return rc;
 }

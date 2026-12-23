@@ -1303,6 +1303,9 @@ static u8 sOcarinaHasStartedSong;
 u8 sFirstOcarinaSongIndex;
 u8 sLastOcarinaSongIndex;
 u16 sAvailOcarinaSongFlags;
+// Bit n is custom slot OCARINA_SONG_CUSTOM_FIRST + n.
+static u8 sCustomOcarinaSongsUnlocked;
+static u8 sCustomOcarinaSongFlags;
 static u8 sStaffOcarinaPlayingPos;
 static u16 sMusicStaffPos[OCARINA_SONG_MAX];
 static u16 sMusicStaffCurHeldLength[OCARINA_SONG_MAX];
@@ -1502,6 +1505,8 @@ void AudioOcarina_ReadControllerInput(void) {
     if (rstick_y < -sensitivity) {
         sOcarinaInputButtonCur |= BTN_CUSTOM_RSTICK_DOWN;
     }
+
+    GameInteractor_ExecuteOnOcarinaInput();
 }
 
 /**
@@ -1575,6 +1580,34 @@ u8 AudioOcarina_MapNoteToButton(u8 pitchAndBFlatFlag) {
     return buttonIndex;
 }
 
+static bool AudioOcarina_IsCustomSong(u8 songIndex) {
+    return songIndex >= OCARINA_SONG_CUSTOM_FIRST && songIndex <= OCARINA_SONG_CUSTOM_LAST;
+}
+
+void AudioOcarina_SetCustomSong(u8 songIndex, const OcarinaNote* notes, u8 numButtons) {
+    u8 buttonPos = 0;
+
+    if (!AudioOcarina_IsCustomSong(songIndex) || notes == NULL) {
+        return;
+    }
+    for (u8 i = 0; i < ARRAY_COUNT(sOcarinaSongNotes[songIndex]); i++) {
+        sOcarinaSongNotes[songIndex][i] = notes[i];
+        if (notes[i].pitch != OCARINA_PITCH_NONE &&
+            buttonPos < ARRAY_COUNT(gOcarinaSongButtons[songIndex].buttonsIndex)) {
+            gOcarinaSongButtons[songIndex].buttonsIndex[buttonPos++] = sPitchToButtonMap[notes[i].pitch];
+        }
+        if (notes[i].length == 0) {
+            break;
+        }
+    }
+    gOcarinaSongButtons[songIndex].numButtons = numButtons;
+}
+
+// Game thread only: the audio thread reads it when a free-play performance starts.
+void AudioOcarina_SetCustomSongsUnlocked(u8 unlockedSongs) {
+    sCustomOcarinaSongsUnlocked = unlockedSongs;
+}
+
 void AudioOcarina_MapNotesToScarecrowButtons(u8 noteSongIndex) {
     u8 buttonSongPos = 0;
     u8 noteSongPos = 0;
@@ -1624,11 +1657,12 @@ void AudioOcarina_Start(u16 ocarinaFlags) {
     if (ocarinaFlags != 0xFFFF) {
         sOcarinaFlags = 0x80000000 + (u32)ocarinaFlags;
         sFirstOcarinaSongIndex = 0;
-        sLastOcarinaSongIndex = OCARINA_SONG_MAX;
+        sLastOcarinaSongIndex = OCARINA_SONG_MEMORY_GAME + 1;
         if (ocarinaFlags != 0xA000) {
             sLastOcarinaSongIndex--;
         }
         sAvailOcarinaSongFlags = ocarinaFlags & 0x3FFF;
+        sCustomOcarinaSongFlags = (ocarinaFlags & 0x4000) ? sCustomOcarinaSongsUnlocked : 0;
         sMusicStaffNumNotesPerTest = 8; // Ocarina Check
         sOcarinaHasStartedSong = false;
         sPlayedOcarinaSongIndexPlusOne = 0;
@@ -1780,15 +1814,32 @@ void AudioOcarina_CheckSongsWithMusicStaff(void) {
     }
 }
 
+// Ends the performance as songIndex when the last notes played are its buttons.
+static void AudioOcarina_MatchSongWithoutMusicStaff(u8 songIndex) {
+    u8 numButtons = gOcarinaSongButtons[songIndex].numButtons;
+    u8 firstPos;
+
+    if (sOcarinaWithoutMusicStaffPos < numButtons) {
+        return;
+    }
+    firstPos = sOcarinaWithoutMusicStaffPos - numButtons;
+    for (u8 j = 0; j < numButtons; j++) {
+        if (sCurOcarinaSongWithoutMusicStaff[firstPos + j] !=
+            sButtonToPitchMap[gOcarinaSongButtons[songIndex].buttonsIndex[j]]) {
+            return;
+        }
+    }
+    sPlayedOcarinaSongIndexPlusOne = songIndex + 1;
+    sIsOcarinaInputEnabled = false;
+    sOcarinaFlags = 0;
+}
+
 /**
  * Checks for ocarina songs from user input with no music staff prompt.
  * Includes ocarina actions such as free play, no warp
  */
 void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
-    u32 pitch;
     u8 i;
-    u8 j;
-    u8 k;
 
     u32 disableSongBtnMap;
     if (CVarGetInteger(CVAR_SETTING("CustomOcarina.Enabled"), 0)) {
@@ -1833,23 +1884,14 @@ void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
             for (i = sFirstOcarinaSongIndex; i < sLastOcarinaSongIndex; i++) {
                 // Checks to see if the song is available to be played
                 if (sAvailOcarinaSongFlags & (u16)(1 << i)) {
-                    for (j = 0, k = 0; j < gOcarinaSongButtons[i].numButtons && k == 0 &&
-                                       sOcarinaWithoutMusicStaffPos >= gOcarinaSongButtons[i].numButtons;) {
-                        pitch = sCurOcarinaSongWithoutMusicStaff[(sOcarinaWithoutMusicStaffPos -
-                                                                  gOcarinaSongButtons[i].numButtons) +
-                                                                 j];
-                        if (pitch == sButtonToPitchMap[gOcarinaSongButtons[i].buttonsIndex[j]]) {
-                            j++;
-                        } else {
-                            k++;
-                        }
-                    }
-
-                    if (j == gOcarinaSongButtons[i].numButtons) {
-                        sPlayedOcarinaSongIndexPlusOne = i + 1;
-                        sIsOcarinaInputEnabled = false;
-                        sOcarinaFlags = 0;
-                    }
+                    AudioOcarina_MatchSongWithoutMusicStaff(i);
+                }
+            }
+            // A game song wins over a mod's song with the same notes.
+            for (i = OCARINA_SONG_CUSTOM_FIRST; i <= OCARINA_SONG_CUSTOM_LAST && sPlayedOcarinaSongIndexPlusOne == 0;
+                 i++) {
+                if (sCustomOcarinaSongFlags & (1 << (i - OCARINA_SONG_CUSTOM_FIRST))) {
+                    AudioOcarina_MatchSongWithoutMusicStaff(i);
                 }
             }
         }
@@ -2467,93 +2509,120 @@ s32 AudioOcarina_MemoryGameNextNote(void) {
     return 0;
 }
 
-// SoH: a song the worn form sings in its own voice over its fanfare, after the song is played.
+// SoH: the worn form sings the ocarina part of a song's fanfare in its own voice, note for note as the fanfare plays.
 typedef struct {
-    const OcarinaNote* notes;
-    u16 notePos;
-    s32 updatesToNextNote;
-    s32 prevTaskCnt;
-    u16 fanfareSeqId;
+    bool isSinging;
     bool hasFanfareStarted;
+    u16 fanfareSeqId;
+    u8 melodyChannel;
+    s8 sungLayer;
+    u8 sungPitch;
+    const u8* layerNotePcs[4];
 } FormSongVoice;
 static FormSongVoice sFormSongVoice;
 
-// SoH: when the ocarina melody of each warp song's fanfare comes in after its intro, in audio updates.
-static const s16 sWarpSongMelodyLeadIns[] = {
-    216, // OCARINA_SONG_MINUET
-    177, // OCARINA_SONG_BOLERO
-    240, // OCARINA_SONG_SERENADE
-    360, // OCARINA_SONG_REQUIEM
-    320, // OCARINA_SONG_NOCTURNE
-    240, // OCARINA_SONG_PRELUDE
-};
 #define WARP_SONG_MELODY_CHANNEL 5
+#define SINGLE_SONG_MELODY_CHANNEL 3
+// The fanfare player's first volume scale, which the game never sets.
+#define FORM_VOICE_FANFARE_VOL_SCALE 0
+#define FANFARE_SEMITONE_OCARINA_C4 39
 
 static void AudioOcarina_StopFormSongVoice(void) {
-    if (sFormSongVoice.notes != NULL) {
-        FormRegistry_SingSongNote(OCARINA_PITCH_NONE, 1.0f);
-        sFormSongVoice.notes = NULL;
+    if (!sFormSongVoice.isSinging) {
+        return;
     }
+    FormRegistry_SingSongNote(OCARINA_PITCH_NONE, 1.0f);
+    Audio_SetVolScale(SEQ_PLAYER_FANFARE, FORM_VOICE_FANFARE_VOL_SCALE, 0x7F, 0);
+    sFormSongVoice.isSinging = false;
 }
 
 /**
- * SoH: plays a song's fanfare after the player plays it. A form with its own voice sings the melody: over a warp
- * song's accompaniment, with the fanfare's ocarina muted, or alone where the fanfare is the melody alone.
+ * SoH: plays a song's fanfare after the player plays it. A form with its own voice sings the fanfare's ocarina part,
+ * bridge and all: over a warp song's accompaniment, or alone where the fanfare is the melody alone.
  */
 void AudioOcarina_PlaySongFanfare(u8 song, u16 fanfareSeqId) {
     AudioOcarina_StopFormSongVoice();
-    if (!FormRegistry_HasSongVoice()) {
-        Audio_PlayFanfare(fanfareSeqId);
-        return;
-    }
-    sFormSongVoice = (FormSongVoice){ 0 };
-    sFormSongVoice.notes = sOcarinaSongNotes[song];
-    sFormSongVoice.prevTaskCnt = gAudioContext.totalTaskCnt;
-    sFormSongVoice.fanfareSeqId = NA_BGM_DISABLED;
-    if (song < ARRAY_COUNT(sWarpSongMelodyLeadIns)) {
-        Audio_PlayFanfare(fanfareSeqId);
+    if (FormRegistry_HasSongVoice()) {
+        bool isWarpSong = song <= OCARINA_SONG_PRELUDE;
+        sFormSongVoice = (FormSongVoice){ 0 };
+        sFormSongVoice.isSinging = true;
         sFormSongVoice.fanfareSeqId = fanfareSeqId;
-        sFormSongVoice.updatesToNextNote = sWarpSongMelodyLeadIns[song];
+        sFormSongVoice.melodyChannel = isWarpSong ? WARP_SONG_MELODY_CHANNEL : SINGLE_SONG_MELODY_CHANNEL;
+        sFormSongVoice.sungLayer = -1;
+        sFormSongVoice.sungPitch = OCARINA_PITCH_NONE;
+        if (!isWarpSong) {
+            // Silenced ahead of the start, as it outlasts it: the melody comes in on the fanfare's first update.
+            Audio_SetVolScale(SEQ_PLAYER_FANFARE, FORM_VOICE_FANFARE_VOL_SCALE, 0, 0);
+        }
     }
+    Audio_PlayFanfare(fanfareSeqId);
 }
 
-// The fanfare starts a few frames after it is asked for: the intro counts from its first update.
-static bool AudioOcarina_IsFanfareKeepingTime(void) {
-    bool isFanfarePlaying = (func_800FA0B4(SEQ_PLAYER_FANFARE) & 0xFF) == (sFormSongVoice.fanfareSeqId & 0xFF);
+static bool AudioOcarina_IsLayerSounding(SequenceLayer* layer) {
+    return layer != NULL && layer->enabled && !layer->stopSomething;
+}
 
-    if (!sFormSongVoice.hasFanfareStarted) {
-        sFormSongVoice.hasFanfareStarted = isFanfarePlaying;
-        sFormSongVoice.prevTaskCnt = sOcarinaUpdateTaskStart;
-        return false;
+static void AudioOcarina_SingFanfareLayer(SequenceChannel* channel, s32 layerIndex, bool isNewNote) {
+    u8 pitch =
+        layerIndex < 0 ? OCARINA_PITCH_NONE : channel->layers[layerIndex]->semitone - FANFARE_SEMITONE_OCARINA_C4;
+
+    if (isNewNote && pitch == sFormSongVoice.sungPitch) {
+        FormRegistry_SingSongNote(OCARINA_PITCH_NONE, 1.0f);
     }
-    if (!isFanfarePlaying) {
-        AudioOcarina_StopFormSongVoice();
-        return false;
+    sFormSongVoice.sungLayer = layerIndex;
+    sFormSongVoice.sungPitch = pitch;
+    FormRegistry_SingSongNote(pitch, channel->freqScale);
+}
+
+// The fanfare's ocarina part is spread over its channel's layers: the voice sings the note struck last, as the
+// sequence player parsed it.
+static void AudioOcarina_FollowFanfareMelody(void) {
+    SequenceChannel* channel = gAudioContext.seqPlayers[SEQ_PLAYER_FANFARE].channels[sFormSongVoice.melodyChannel];
+    s32 struckLayer = -1;
+    s32 soundingLayer = -1;
+
+    for (s32 i = 0; i < ARRAY_COUNT(channel->layers); i++) {
+        SequenceLayer* layer = channel->layers[i];
+        if (!AudioOcarina_IsLayerSounding(layer)) {
+            sFormSongVoice.layerNotePcs[i] = NULL;
+            continue;
+        }
+        soundingLayer = i;
+        if (layer->scriptState.pc != sFormSongVoice.layerNotePcs[i]) {
+            sFormSongVoice.layerNotePcs[i] = layer->scriptState.pc;
+            struckLayer = i;
+        }
     }
-    // The fanfare sets its channels up as it starts, which clears a mute sent earlier.
-    Audio_SeqCmdA(SEQ_PLAYER_FANFARE, 1 << WARP_SONG_MELODY_CHANNEL);
-    return true;
+    if (struckLayer >= 0) {
+        AudioOcarina_SingFanfareLayer(channel, struckLayer, true);
+        return;
+    }
+    bool isSungLayerSounding =
+        sFormSongVoice.sungLayer >= 0 && sFormSongVoice.layerNotePcs[sFormSongVoice.sungLayer] != NULL;
+    if (!isSungLayerSounding && soundingLayer != sFormSongVoice.sungLayer) {
+        AudioOcarina_SingFanfareLayer(channel, soundingLayer, false);
+    }
 }
 
 static void AudioOcarina_UpdateFormSongVoice(void) {
-    if (sFormSongVoice.notes == NULL) {
+    if (!sFormSongVoice.isSinging) {
         return;
     }
-    if (sFormSongVoice.fanfareSeqId != NA_BGM_DISABLED && !AudioOcarina_IsFanfareKeepingTime()) {
+    bool isFanfarePlaying = (func_800FA0B4(SEQ_PLAYER_FANFARE) & 0xFF) == (sFormSongVoice.fanfareSeqId & 0xFF);
+    if (!sFormSongVoice.hasFanfareStarted) {
+        sFormSongVoice.hasFanfareStarted = isFanfarePlaying;
         return;
     }
-    sFormSongVoice.updatesToNextNote -= sOcarinaUpdateTaskStart - sFormSongVoice.prevTaskCnt;
-    sFormSongVoice.prevTaskCnt = sOcarinaUpdateTaskStart;
-    while (sFormSongVoice.updatesToNextNote <= 0) {
-        const OcarinaNote* note = &sFormSongVoice.notes[sFormSongVoice.notePos];
-        if (note->length == 0) {
-            AudioOcarina_StopFormSongVoice();
-            return;
-        }
-        sFormSongVoice.notePos++;
-        sFormSongVoice.updatesToNextNote += note->length;
-        FormRegistry_SingSongNote(note->pitch, AudioOcarina_BendPitchTwoSemitones(note->bend));
+    if (!isFanfarePlaying) {
+        AudioOcarina_StopFormSongVoice();
+        return;
     }
+    if (sFormSongVoice.melodyChannel == WARP_SONG_MELODY_CHANNEL) {
+        // The fanfare sets its channels up as it starts, which undoes a mute sent earlier; the intro hides the wait.
+        Audio_QueueCmdF32(0x01000000 | _SHIFTL(SEQ_PLAYER_FANFARE, 16, 8) | _SHIFTL(WARP_SONG_MELODY_CHANNEL, 8, 8),
+                          0.0f);
+    }
+    AudioOcarina_FollowFanfareMelody();
 }
 
 void AudioOcarina_Update(void) {

@@ -269,6 +269,7 @@ struct LoadedMod {
     SOHModGetRequirementsFunc getRequirements = nullptr;
     SOHModInitFunc init = nullptr;
     std::vector<std::string> requiredHooks;
+    std::vector<std::string> requiredBehaviors;
     std::vector<std::string> requiredResources;
     std::optional<ModQuestDeclaration> quest;
     bool compatible = false;
@@ -525,13 +526,30 @@ std::unique_ptr<LoadedMod> LoadNativeMod(const NativeModPackage& package) {
     return mod;
 }
 
+bool ReadRequiredBehaviors(LoadedMod& mod, const SOHModRequirements& requirements) {
+    if (requirements.requiredBehaviorCount > MaxRequirements ||
+        (requirements.requiredBehaviorCount != 0 && requirements.requiredBehaviors == nullptr)) {
+        SPDLOG_ERROR("[ModApi] Mod '{}' returned invalid behavior requirements", mod.name);
+        return false;
+    }
+    for (uint32_t i = 0; i < requirements.requiredBehaviorCount; ++i) {
+        const char* name = requirements.requiredBehaviors[i];
+        if (name == nullptr || name[0] == '\0') {
+            SPDLOG_ERROR("[ModApi] Mod '{}' returned an empty behavior requirement", mod.name);
+            return false;
+        }
+        mod.requiredBehaviors.emplace_back(name);
+    }
+    return true;
+}
+
 bool ReadRequirements(LoadedMod& mod) {
     if (mod.getRequirements == nullptr) {
         return true;
     }
 
     const SOHModRequirements* requirements = mod.getRequirements();
-    if (requirements == nullptr || requirements->structSize < sizeof(SOHModRequirements) ||
+    if (requirements == nullptr || requirements->structSize < offsetof(SOHModRequirements, requiredBehaviors) ||
         requirements->requiredHookCount > MaxRequirements ||
         (requirements->requiredHookCount != 0 && requirements->requiredHooks == nullptr)) {
         SPDLOG_ERROR("[ModApi] Mod '{}' returned invalid requirements", mod.name);
@@ -546,7 +564,7 @@ bool ReadRequirements(LoadedMod& mod) {
         }
         mod.requiredHooks.emplace_back(name);
     }
-    return true;
+    return requirements->structSize < sizeof(SOHModRequirements) || ReadRequiredBehaviors(mod, *requirements);
 }
 
 bool CheckRequirements(const LoadedMod& mod) {
@@ -554,6 +572,12 @@ bool CheckRequirements(const LoadedMod& mod) {
     for (const auto& name : mod.requiredHooks) {
         if (!ModApi_HasHook(name.c_str())) {
             SPDLOG_ERROR("[ModApi] Mod '{}' requires missing hook '{}'", mod.name, name);
+            compatible = false;
+        }
+    }
+    for (const auto& name : mod.requiredBehaviors) {
+        if (!ModApi_Get()->HasVanillaBehavior(name.c_str())) {
+            SPDLOG_ERROR("[ModApi] Mod '{}' requires missing vanilla behavior '{}'", mod.name, name);
             compatible = false;
         }
     }
@@ -662,15 +686,20 @@ void ModLoader_LoadMods() {
                             previousCache[key].value("environment", "") == environment &&
                             previousCache[key].contains("compatible") &&
                             previousCache[key]["compatible"].is_boolean() && previousCache[key].contains("hooks") &&
-                            previousCache[key]["hooks"].is_array();
+                            previousCache[key]["hooks"].is_array() && previousCache[key].contains("behaviors") &&
+                            previousCache[key]["behaviors"].is_array();
         mod->compatibilityCached = cached;
         mod->compatible = cached && previousCache[key]["compatible"].get<bool>();
 
         if (cached) {
-            const bool validHooks = std::all_of(previousCache[key]["hooks"].begin(), previousCache[key]["hooks"].end(),
-                                                [](const Json& value) { return value.is_string(); });
-            if (validHooks) {
-                mod->requiredHooks = previousCache[key]["hooks"].get<std::vector<std::string>>();
+            const auto isString = [](const Json& value) { return value.is_string(); };
+            const Json& hooks = previousCache[key]["hooks"];
+            const Json& behaviors = previousCache[key]["behaviors"];
+            const bool validNames = std::all_of(hooks.begin(), hooks.end(), isString) &&
+                                    std::all_of(behaviors.begin(), behaviors.end(), isString);
+            if (validNames) {
+                mod->requiredHooks = hooks.get<std::vector<std::string>>();
+                mod->requiredBehaviors = behaviors.get<std::vector<std::string>>();
             } else {
                 mod->compatibilityCached = false;
                 mod->compatible = false;
@@ -693,7 +722,8 @@ void ModLoader_LoadMods() {
         nextCache[key] = { { "binary", mod->binaryHash },
                            { "environment", environment },
                            { "compatible", mod->compatible },
-                           { "hooks", mod->requiredHooks } };
+                           { "hooks", mod->requiredHooks },
+                           { "behaviors", mod->requiredBehaviors } };
         if (!mod->compatible || !HasRequiredResources(*mod)) {
             continue;
         }

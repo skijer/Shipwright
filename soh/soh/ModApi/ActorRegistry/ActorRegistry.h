@@ -73,7 +73,7 @@ typedef struct {
     void* logicKillUserData;
     uint8_t enemyCategory;
     uint8_t enemyOrigin;
-    uint8_t dropOnKill;
+    uint8_t dropOnKill; /* Ignored: every non-boss enemy gets a drop check. Kept for the layout. */
     SOHSoulModel soulModel;
     /* Non-zero: soulModel's skeleton and idleAnimation point at the mod's own C data, not resource paths */
     uint8_t isSoulModelInMemory;
@@ -103,7 +103,7 @@ typedef struct {
     void* logicKillUserData;
     // The soul's category, set by the first definition naming the soul; it picks the soul shuffle option.
     uint8_t soulCategory;
-    // The drop check registered for dropOnKill, or RC_UNKNOWN_CHECK.
+    // The enemy's drop check, or RC_UNKNOWN_CHECK for a boss.
     int32_t dropCheck;
 } SOHCustomEnemy;
 

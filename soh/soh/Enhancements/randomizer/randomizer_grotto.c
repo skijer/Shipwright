@@ -219,6 +219,11 @@ s16 Grotto_OverrideSpecialEntrance(s16 nextEntranceIndex) {
         }
     }
 
+    // A grotto entered without Grotto_OverrideActorEntrance has no id; leave the return to the game.
+    if (grottoExit && (grottoId < 0 || grottoId >= NUM_GROTTOS)) {
+        return ENTR_RETURN_GROTTO;
+    }
+
     if (grottoExit) {
         Entrance_SetEntranceDiscovered(ENTRANCE_GROTTO_EXIT_START + grottoId, false);
         EntranceTracker_SetLastEntranceOverride(ENTRANCE_GROTTO_EXIT_START + grottoId);

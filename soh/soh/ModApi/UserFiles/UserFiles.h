@@ -38,6 +38,7 @@ uint32_t UserFiles_ReadMods(const char* extensions,
                             bool (*visit)(const char* path, const uint8_t* data, uint64_t size, void* userData),
                             void* userData);
 bool UserFiles_MountArchive(const char* title);
+bool UserFiles_HasModArchiveFile(const char* fileName);
 
 #ifdef __cplusplus
 }

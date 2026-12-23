@@ -1216,6 +1216,15 @@ bool CustomItemRegistry_SetIconPath(const char* key, const char* path) {
     return true;
 }
 
+bool CustomItemRegistry_SetNamePath(const char* key, const char* path) {
+    auto item = sCustomItems.find(key == nullptr ? "" : key);
+    if (item == sCustomItems.end()) {
+        return false;
+    }
+    SetString(item->second->definition.namePath, item->second->namePath, path);
+    return true;
+}
+
 bool CustomItemRegistry_SetText(const char* key, SOHItemTextKind kind, const char* text) {
     auto item = sCustomItems.find(key == nullptr ? "" : key);
     if (item == sCustomItems.end()) {

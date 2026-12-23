@@ -262,6 +262,7 @@ const SOHCustomItemDefinition* CustomItemRegistry_GetMessageItem(void);
 const SOHCustomItemDefinition* CustomItemRegistry_GetActive(void);
 const char* CustomItemRegistry_GetHeldKey(void);
 bool CustomItemRegistry_SetIconPath(const char* key, const char* path);
+bool CustomItemRegistry_SetNamePath(const char* key, const char* path);
 bool CustomItemRegistry_SetText(const char* key, SOHItemTextKind kind, const char* text);
 uint8_t CustomItemRegistry_GetActiveMeleeWeapon(void);
 void CustomItemRegistry_InitHeld(PlayState* play, Player* player);

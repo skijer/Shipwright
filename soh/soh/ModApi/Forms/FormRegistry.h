@@ -104,9 +104,6 @@ const char* FormRegistry_GetCurrentKey(void);
 bool FormRegistry_IsCurrentFormIn(const char* const* formKeys, uint32_t formKeyCount);
 uint8_t FormRegistry_GetWornMask(void);
 uint8_t FormRegistry_GetOcarinaInstrument(void);
-uint8_t FormRegistry_GetSongVoice(void);
-// True when the worn form sang the song's jingle itself, so the caller skips the fanfare.
-bool FormRegistry_PlaySongJingle(int32_t song);
 // True when the worn form sings the songs it plays in its own voice.
 bool FormRegistry_HasSongVoice(void);
 // True when the worn form sang the player's note in its own voice, so the ocarina stays silent; an OoT instrument

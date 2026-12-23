@@ -45,12 +45,24 @@ typedef struct {
     uint8_t cell;
 } SOHLayoutVanilla;
 
+typedef struct {
+    uint32_t structSize;
+    int16_t x;
+    int16_t y;
+    int16_t width;
+    int16_t height;
+} SOHPlayerPreview;
+
 bool ModLayout_RegisterPage(const SOHLayoutPage* page);
 bool ModLayout_PlaceItem(const char* itemKey, const char* pageKey, uint8_t cell);
 bool ModLayout_RegisterVanilla(const SOHLayoutVanilla* entry);
 bool ModLayout_CyclePage(struct PlayState* play, uint8_t kind);
 bool ModLayout_DrawPage(struct PlayState* play, uint8_t kind);
 bool ModLayout_IsActive(uint8_t kind);
+// The mod page the pause menu shows right now, or NULL on a page the game draws itself.
+const char* ModLayout_GetShownPage(void);
+// Call from OnInterfaceDrawEnd. Draws at most once per frame, and only while the pause menu is open and still.
+bool ModLayout_DrawPlayerPreview(struct PlayState* play, const SOHPlayerPreview* preview);
 int16_t ModLayout_GetItemCellSlot(uint8_t cell);
 bool ModLayout_BeginCustomEquip(struct PlayState* play, const char* key, uint8_t button, int16_t x, int16_t y);
 void ModLayout_CompleteCustomEquip(struct PlayState* play);

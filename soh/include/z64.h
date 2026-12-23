@@ -458,8 +458,11 @@ typedef enum OcarinaSongId {
     /* 11 */ OCARINA_SONG_STORMS,
     /* 12 */ OCARINA_SONG_SCARECROW_SPAWN,
     /* 13 */ OCARINA_SONG_MEMORY_GAME,
-    /* 14 */ OCARINA_SONG_MAX,
-    /* 14 */ OCARINA_SONG_SCARECROW_LONG = OCARINA_SONG_MAX // anything larger than 13 is considered the long scarecrow's song
+    // SoH [Mods] Slots songs registered by mods are given; they have no bit in the song flags
+    /* 14 */ OCARINA_SONG_CUSTOM_FIRST,
+    /* 21 */ OCARINA_SONG_CUSTOM_LAST = OCARINA_SONG_CUSTOM_FIRST + 7,
+    /* 22 */ OCARINA_SONG_MAX,
+    /* 22 */ OCARINA_SONG_SCARECROW_LONG = OCARINA_SONG_MAX // anything larger than MAX is considered the long scarecrow's song
 } OcarinaSongId;
 
 typedef enum {

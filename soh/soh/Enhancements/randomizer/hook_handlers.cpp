@@ -408,6 +408,11 @@ void RandomizerOnSceneFlagSetHandler(int16_t sceneNum, int16_t flagType, int16_t
     randomizerQueuedChecks.push(rc);
 }
 
+void Randomizer_QueueCheck(RandomizerCheck rc) {
+    SPDLOG_INFO("Queuing RC: {}", static_cast<uint32_t>(rc));
+    randomizerQueuedChecks.push(rc);
+}
+
 static Vec3f spawnPos = { 0.0f, -999.0f, 0.0f };
 
 void RandomizerOnPlayerUpdateForRCQueueHandler() {

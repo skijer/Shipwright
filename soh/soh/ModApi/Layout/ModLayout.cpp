@@ -29,6 +29,7 @@ extern "C" {
 bool CanMaskSelect(void);
 void FrameInterpolation_RecordOpenChild(const void* a, int b);
 void FrameInterpolation_RecordCloseChild(void);
+extern int gPauseLinkFrameBuffer;
 }
 
 namespace {
@@ -1137,6 +1138,56 @@ static void DrawItemCellWheels(PlayState* play, const Page& page, const std::vec
 
 bool ModLayout_IsActive(uint8_t kind) {
     return kind < SOH_LAYOUT_COUNT && sActive[kind];
+}
+
+const char* ModLayout_GetShownPage(void) {
+    if (gPlayState == nullptr || gPlayState->pauseCtx.state == 0) {
+        return nullptr;
+    }
+    const auto page = std::find(PausePages.begin(), PausePages.end(), gPlayState->pauseCtx.pageIndex);
+    if (page == PausePages.end()) {
+        return nullptr;
+    }
+    const size_t kind = static_cast<size_t>(page - PausePages.begin());
+    return sActive[kind] && sShown[kind] != NativePage ? sShown[kind].c_str() : nullptr;
+}
+
+static void DrawPlayerPreviewImage(PlayState* play, const SOHPlayerPreview& preview) {
+    const int32_t right = preview.x + preview.width;
+    const int32_t bottom = preview.y + preview.height;
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPMatrix(OVERLAY_DISP++, &gMtxClear, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gDPSetEnvColor(OVERLAY_DISP++, 255, 255, 255, play->pauseCtx.alpha);
+    gDPSetOtherMode(OVERLAY_DISP++,
+                    G_AD_NOISE | G_CD_NOISE | G_CK_NONE | G_TC_FILT | G_TF_POINT | G_TT_NONE | G_TL_TILE | G_TD_CLAMP |
+                        G_TP_NONE | G_CYC_1CYCLE | G_PM_NPRIMITIVE,
+                    G_AC_NONE | G_ZS_PRIM | G_RM_CLD_SURF | G_RM_CLD_SURF2);
+    gSPClearGeometryMode(OVERLAY_DISP++, G_CULL_BOTH | G_FOG | G_LIGHTING | G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR);
+    gSPSetGeometryMode(OVERLAY_DISP++, G_ZBUFFER | G_SHADE | G_SHADING_SMOOTH);
+    gDPSetCombineLERP(OVERLAY_DISP++, TEXEL0, 0, ENVIRONMENT, 0, 0, 0, 0, ENVIRONMENT, TEXEL0, 0, ENVIRONMENT, 0, 0, 0,
+                      0, ENVIRONMENT);
+    gDPSetTextureImageFB(OVERLAY_DISP++, 0, 0, 0, gPauseLinkFrameBuffer);
+    gDPImageRectangle(OVERLAY_DISP++, preview.x << 2, preview.y << 2, 0, 0, right << 2, bottom << 2,
+                      PAUSE_EQUIP_PLAYER_WIDTH, PAUSE_EQUIP_PLAYER_HEIGHT, G_TX_RENDERTILE, PAUSE_EQUIP_PLAYER_WIDTH,
+                      PAUSE_EQUIP_PLAYER_HEIGHT);
+    gDPPipeSync(OVERLAY_DISP++);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+bool ModLayout_DrawPlayerPreview(PlayState* play, const SOHPlayerPreview* preview) {
+    static uint32_t sDrawnFrame = UINT32_MAX;
+    if (play == nullptr || preview == nullptr || preview->structSize < sizeof(SOHPlayerPreview)) {
+        return false;
+    }
+    const PauseContext& pause = play->pauseCtx;
+    const bool isPauseStill = pause.state == 6 && pause.unk_1E4 != 1;
+    if (!isPauseStill || sDrawnFrame == play->state.frames) {
+        return false;
+    }
+    sDrawnFrame = play->state.frames;
+    KaleidoScope_DrawPlayerWork(play);
+    DrawPlayerPreviewImage(play, *preview);
+    return true;
 }
 
 int16_t ModLayout_GetItemCellSlot(uint8_t cell) {

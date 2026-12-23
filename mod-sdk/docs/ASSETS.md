@@ -145,7 +145,9 @@ ROM by another mod) lists them in its manifest; if any is missing the mod is not
 ]
 ```
 
-For content that is only *nice to have*, check at runtime instead: `sApi->HasResource(path)`.
+For content that is only *nice to have*, check at runtime instead: `sApi->HasResource(path)`. A mod that builds
+an archive into the mods folder asks `HasModArchiveFile("mm.o2r")` whether it is already there, before it asks the
+player for a ROM again; the archive mounts at the next start.
 
 The game ships no ZAPD. A mod that extracts a ROM brings its own, working in memory: the ROM comes from
 `PickUserFile`, the XML description from its own archive through `ReadArchiveFiles` (read-only, no permission),

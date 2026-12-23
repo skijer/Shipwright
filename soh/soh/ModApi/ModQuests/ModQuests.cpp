@@ -348,6 +348,9 @@ bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string
 // Mods mount over the game's files; every world but the title screen's goes under them before anything is drawn.
 // Headless hosts (Fleet's seed workers) have no title screen and stay in the game's world.
 void ModQuests_FinishLoading() {
+    for (auto quest = sQuests.rbegin(); quest != sQuests.rend(); ++quest) {
+        SetAwake(*quest, false);
+    }
     SetWorld(HasWindow() ? GetTitleWorld() : "");
     sHasFinishedLoading = true;
 }
