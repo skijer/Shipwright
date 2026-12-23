@@ -6,6 +6,7 @@
 #include <math.h>
 
 #include "rayman_enemy_base.h"
+#include "rayman_life.h"
 
 #define TICKS_PER_SECOND RAYMAN_GAME_FPS
 #define SECONDS_PER_TICK (1.0f / TICKS_PER_SECOND)
@@ -379,7 +380,7 @@ static void SpawnGreenSmoke(PlayState* play, Vec3f centre) {
 static void DropLumHeart(PlayState* play, Vec3f origin) {
     Vec3f position = { origin.x, origin.y + ToUnits(LUM_HEIGHT_METRES), origin.z };
 
-    if (gSaveContext.health >= gSaveContext.healthCapacity) {
+    if (!RaymanLife_IsHurt()) {
         return;
     }
     Item_DropCollectible(play, &position, ITEM00_HEART);

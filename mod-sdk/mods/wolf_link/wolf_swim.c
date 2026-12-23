@@ -806,7 +806,7 @@ static void HideWaterFromVanillaSwim(Player* player, Input* input) {
     if (!sOwnsWaterFlag || gPlayState == NULL || player != GET_PLAYER(gPlayState)) {
         return;
     }
-    if (gSaveContext.health > 0) {
+    if (WOLF_HEALTH > 0) {
         player->stateFlags1 &= ~PLAYER_STATE1_IN_WATER;
         return;
     }
@@ -833,7 +833,7 @@ void LimitWolfWaterPlunge(Player* player) {
     }
 }
 
-static void ResetSwimState(int16_t sceneNum) {
+static void ResetSwimState(WOLF_SCENE_INIT_PARAMS) {
     sIsSurfaced = true;
     sHasWater = false;
     sSwayOffset = 0.0f;

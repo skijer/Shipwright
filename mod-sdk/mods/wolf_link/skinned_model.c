@@ -1,12 +1,5 @@
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "skinned_model.h"
 
-#include <libultraship/bridge/consolevariablebridge.h>
-#include <libultraship/bridge/resourcebridge.h>
-#include "soh/ResourceManagerHelpers.h"
 
 #define VERTS_PER_LOAD 30
 #define MESH_SEGMENT 0x08
@@ -834,8 +827,8 @@ static void CrossVec(const Vec3f* a, const Vec3f* b, Vec3f* out) {
 }
 
 static void GetViewAxes(PlayState* play, ViewAxes* out) {
-    Vec3f forward = { play->view.lookAt.x - play->view.eye.x, play->view.lookAt.y - play->view.eye.y,
-                      play->view.lookAt.z - play->view.eye.z };
+    Vec3f at = WOLF_VIEW_AT(play->view);
+    Vec3f forward = { at.x - play->view.eye.x, at.y - play->view.eye.y, at.z - play->view.eye.z };
     NormalizeVec(&forward);
     CrossVec(&forward, &play->view.up, &out->right);
     NormalizeVec(&out->right);

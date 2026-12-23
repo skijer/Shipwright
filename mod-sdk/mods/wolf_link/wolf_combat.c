@@ -1,15 +1,6 @@
 #include "wolf_internal.h"
 
-static ColliderCylinderInit sAttackInit = {
-    { COLTYPE_HIT8, AT_ON | AT_TYPE_PLAYER, AC_NONE, OC1_NONE, OC2_TYPE_1, COLSHAPE_CYLINDER },
-    { ELEMTYPE_UNK0,
-      { 0xFFCFFFFF, 0x00, 0x04 },
-      { 0x00000000, 0x00, 0x00 },
-      TOUCH_ON | TOUCH_SFX_NORMAL,
-      BUMP_NONE,
-      OCELEM_NONE },
-    { 20, 30, 0, { 0, 0, 0 } },
-};
+static ColliderCylinderInit sAttackInit = WOLF_ATTACK_CYLINDER_INIT;
 
 static void ReserveCombo(const WolfInput* in);
 static void StartWaitAttack(PlayState* play, WolfBody* body, WolfWaitAttack attack);
@@ -47,7 +38,20 @@ static const TpAnm kBackLandAnm = { 23, 1.0f, 1, 2, 3 };
 
 static const TpAnm kRollAnm = { 40, 1.0f, 4, 3, 23 };
 
-void SetAttackCollider(PlayState* play, WolfBody* body, f32 tpRadius, f32 tpHeight, f32 tpOffset, bool strong) {
+static const u8 kAttackDamages[] = {
+    [WOLF_ATTACK_WEAK] = DAMAGE_WEAK / WOLF_HIT_DAMAGE_DIVISOR,
+    [WOLF_ATTACK_STRONG] = DAMAGE_STRONG / WOLF_HIT_DAMAGE_DIVISOR,
+    [WOLF_ATTACK_LEAP] = DAMAGE_LEAP / WOLF_HIT_DAMAGE_DIVISOR,
+};
+
+static const u32 kAttackDamageFlags[] = {
+    [WOLF_ATTACK_WEAK] = DMG_SLASH_KOKIRI,
+    [WOLF_ATTACK_STRONG] = DMG_SLASH_MASTER,
+    [WOLF_ATTACK_LEAP] = DMG_JUMP_MASTER,
+};
+
+void SetAttackCollider(PlayState* play, WolfBody* body, f32 tpRadius, f32 tpHeight, f32 tpOffset,
+                       WolfAttackStrength strength) {
     if (!gAttackReady || gAttackCylinder.base.actor != body->actor) {
         Collider_InitCylinder(play, &gAttackCylinder);
         Collider_SetCylinder(play, &gAttackCylinder, body->actor, &sAttackInit);
@@ -56,8 +60,8 @@ void SetAttackCollider(PlayState* play, WolfBody* body, f32 tpRadius, f32 tpHeig
     gAttackCylinder.dim.radius = (s16)MAX(MIN_ATTACK_RADIUS, TpLength(tpRadius));
     gAttackCylinder.dim.height = (s16)MAX(MIN_ATTACK_HEIGHT, TpLength(tpHeight));
     gAttackCylinder.dim.yShift = 0;
-    gAttackCylinder.info.toucher.damage = strong ? DAMAGE_STRONG : DAMAGE_WEAK;
-    gAttackCylinder.info.toucher.dmgFlags = strong ? DMG_SLASH_MASTER : DMG_SLASH_KOKIRI;
+    WOLF_AT_DAMAGE(gAttackCylinder).damage = kAttackDamages[strength];
+    WOLF_AT_DAMAGE(gAttackCylinder).dmgFlags = kAttackDamageFlags[strength];
     gAttackCylinder.base.atFlags &= ~(AT_HIT | AT_BOUNCED);
     gWolf.radiusOffset = tpOffset;
     gWolf.attackActive = true;
@@ -103,7 +107,8 @@ static void StartWaitAttack(PlayState* play, WolfBody* body, WolfWaitAttack atta
 
     SwitchProc(PROC_WOLF_WAIT_ATTACK);
     gWolf.waitAttack = attack;
-    SetAttackCollider(play, body, hio->radius, hio->height, hio->radiusOffset, finisher);
+    SetAttackCollider(play, body, hio->radius, hio->height, hio->radiusOffset,
+                      finisher ? WOLF_ATTACK_STRONG : WOLF_ATTACK_WEAK);
     gWolf.cancelFrame = finisher ? hio->anm.cancel : hio->comboMidCancel;
     gWolf.stopTimer = TpFrames(finisher ? hio->stopTime : hio->comboMidStopTime);
     SetAnim(anims[attack], hio->anm.speed, finisher ? hio->anm.start : hio->comboMidStart, hio->anm.end,
@@ -150,7 +155,8 @@ static void StartLunge(PlayState* play, WolfBody* body, WolfLunge lunge) {
     gWolf.lungeHit = false;
     gWolf.aerialLoop = false;
     gWolf.airborne = false;
-    SetAttackCollider(play, body, NJUMP_RADIUS, NJUMP_HEIGHT, NJUMP_RADIUS_OFFSET, finisher);
+    SetAttackCollider(play, body, NJUMP_RADIUS, NJUMP_HEIGHT, NJUMP_RADIUS_OFFSET,
+                      finisher ? WOLF_ATTACK_STRONG : WOLF_ATTACK_WEAK);
     SetAnimTp(WANM_ATTACK_A_START, &kNjumpAerialAnm);
     AimLunge(body, lunge, &h, &v);
     gWolf.speedF = CLAMP(h, NJUMP_MIN_H, NJUMP_MAX_H);
@@ -176,13 +182,13 @@ void StartLungeLand(PlayState* play, WolfBody* body, bool slide, bool back) {
         gWolf.speedF = 0.0f;
     }
     gWolf.comboWindow = TpFrames(COMBO_DURATION);
-    Player_PlaySfx(body->actor, NA_SE_PL_LAND);
+    Player_PlaySfx(body->actor, WOLF_SFX_LAND);
 }
 
 void StartSpin(PlayState* play, WolfBody* body, bool right) {
     SwitchProc(PROC_WOLF_ROLL_ATTACK);
     SetAnimTp(right ? WANM_CUT_TURN_RIGHT : WANM_CUT_TURN_LEFT, &kRollAnm);
-    SetAttackCollider(play, body, ROLL_RADIUS * 0.5f, ROLL_HEIGHT, 0.0f, true);
+    SetAttackCollider(play, body, ROLL_RADIUS * 0.5f, ROLL_HEIGHT, 0.0f, WOLF_ATTACK_STRONG);
     gWolf.attackActive = false;
     gWolf.speedF = 0.0f;
     PlayVoice("WL_V_ATTACK_SPIN");
@@ -234,7 +240,7 @@ static void StartSideStepLand(WolfBody* body) {
     SetAnimTp(anim, anm);
     gWolf.cancelFrame = anm->cancel;
     gWolf.speedF = 0.0f;
-    Player_PlaySfx(body->actor, NA_SE_PL_LAND);
+    Player_PlaySfx(body->actor, WOLF_SFX_LAND);
 }
 
 void UpdateWaitAttack(PlayState* play, WolfBody* body, const WolfInput* in) {

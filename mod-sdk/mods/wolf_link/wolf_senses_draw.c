@@ -204,7 +204,7 @@ static Gfx* LoadTexture(Gfx* gfx, const WolfTexture* texture) {
 
 static Gfx* LoadModelMatrix(PlayState* play, Gfx* gfx, const SenseQuads* quads) {
     if (quads->isOnScreen) {
-        gSPMatrix(gfx++, &gMtxClear, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
+        gSPMatrix(gfx++, &WOLF_IDENTITY_MTX, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
     }
     Matrix_Translate(quads->anchor.x, quads->anchor.y, quads->anchor.z, MTXMODE_NEW);
     Matrix_Scale(1.0f / quads->units, 1.0f / quads->units, 1.0f / quads->units, MTXMODE_APPLY);
@@ -214,8 +214,8 @@ static Gfx* LoadModelMatrix(PlayState* play, Gfx* gfx, const SenseQuads* quads) 
 
 // The screen pass loads an identity projection; the world's goes back for whatever draws after it.
 static Gfx* RestoreProjection(PlayState* play, Gfx* gfx) {
-    bool isMirrored = CVarGetInteger(MIRRORED_WORLD_CVAR, 0) != 0;
-    gSPMatrix(gfx++, isMirrored ? play->view.projectionFlippedPtr : play->view.projectionPtr,
+    bool isMirrored = CVarGetInteger(WOLF_MIRRORED_WORLD_CVAR, 0) != 0;
+    gSPMatrix(gfx++, isMirrored ? WOLF_MIRROR_PROJECTION(&play->view) : play->view.projectionPtr,
               G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
     gSPMatrix(gfx++, play->view.viewingPtr, G_MTX_NOPUSH | G_MTX_MUL | G_MTX_PROJECTION);
     return gfx;

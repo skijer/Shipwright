@@ -1,4 +1,4 @@
-// Z2WolfHowlMgr on OoT's ocarina: the wolf form's voice, so the game sings each note and song with WL_V_HOWL.
+// Z2WolfHowlMgr on the game's ocarina: the wolf form's voice, so each note and song is sung with WL_V_HOWL.
 #include "wolf_internal.h"
 
 #define HOWL_GLIDE_RISE 7.0f
@@ -72,6 +72,40 @@ static void UpdateHowlVoice(PlayState* play, WolfBody* body) {
     PlayVoiceLevelTuned("WL_V_HOWL", GlidePitch(ticks), volume);
 }
 
+#ifdef S2H_MOD
+// 2Ship's forms have no ocarina voice: while the wolf plays, MM's ocarina bank is muted and each note is howled.
+static bool sIsOcarinaMuted;
+
+static void HowlOcarinaNote(u8 note, f32 bendFreq, s8 instrument) {
+    if (sIsOcarinaMuted) {
+        SingWolfHowlNote(note, bendFreq);
+    }
+}
+
+static void HowlPlaybackNote(u8 note, f32 bendFreq) {
+    if (sIsOcarinaMuted) {
+        SingWolfHowlNote(note, bendFreq);
+    }
+}
+
+static void MuteOcarinaWhileWolfPlays(void) {
+    bool shouldMute = gIsWolf && gPlayState != NULL && gPlayState->msgCtx.ocarinaMode == OCARINA_MODE_ACTIVE;
+    if (shouldMute == sIsOcarinaMuted) {
+        return;
+    }
+    AudioSfx_MuteBanks(shouldMute ? (1 << BANK_OCARINA) : 0);
+    sIsOcarinaMuted = shouldMute;
+    if (!shouldMute) {
+        SingWolfHowlNote(OCARINA_PITCH_NONE, 1.0f);
+    }
+}
+#endif
+
 void InitWolfHowl(void) {
     RegisterWolfFrameHook(UpdateHowlVoice);
+#ifdef S2H_MOD
+    SOH_REGISTER_HOOK(gApi, OnOcarinaNote, HowlOcarinaNote);
+    SOH_REGISTER_HOOK(gApi, OnOcarinaPlaybackNote, HowlPlaybackNote);
+    SOH_REGISTER_HOOK(gApi, OnGameFrameUpdate, MuteOcarinaWhileWolfPlays);
+#endif
 }

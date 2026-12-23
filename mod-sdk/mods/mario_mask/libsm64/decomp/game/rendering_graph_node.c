@@ -11,6 +11,7 @@
 //#include "main.h"
 #include "../memory.h"
 //#include "print.h"
+#include "mario_misc.h"
 #include "rendering_graph_node.h"
 //#include "shadow.h"
 #include "../include/sm64.h"
@@ -608,6 +609,10 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart* node) {
     mtxf_rotate_xyz_and_translate(matrix, translation, rotation);
     mtxf_mul(gMatStack[gMatStackIndex + 1], matrix, gMatStack[gMatStackIndex]);
     gMatStackIndex++;
+    if (gIsTorsoNext) {
+        gIsTorsoNext = FALSE;
+        mtxf_copy(gMarioTorsoTransform, gMatStack[gMatStackIndex]);
+    }
     mtxf_to_mtx(matrixPtr, gMatStack[gMatStackIndex]);
     gMatStackFixed[gMatStackIndex] = matrixPtr;
     if (node->displayList != NULL) {

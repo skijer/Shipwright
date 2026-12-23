@@ -1,4 +1,8 @@
 #include "wolf_carry.h"
+#ifdef S2H_MOD
+#include "overlays/actors/ovl_En_Bom/z_en_bom.h"
+#include "overlays/actors/ovl_En_Ishi/z_en_ishi.h"
+#endif
 
 // daAlinkHIO_wlGrab_c0: pot-sized and item-sized mouth grabs, their reversed put-downs, and the head fling.
 static const TpAnm kPotGrabAnm = { 20, 1.5f, 0, 3, 15 };
@@ -186,8 +190,25 @@ static bool IsBoneType(Actor* actor) {
     }
 }
 
-// TP lets the wolf bite only CARRY_LIGHT actors; OoT's heavy lifts and strength gates stay closed to it.
+// TP lets the wolf bite only CARRY_LIGHT actors; the heavy lifts and strength gates stay closed to it.
 static bool CanMouthGrab(Actor* actor) {
+#ifdef S2H_MOD
+    switch (actor->id) {
+        case ACTOR_EN_BOM:
+            return !((EnBom*)actor)->isPowderKeg;
+        case ACTOR_EN_ISHI:
+            return ENISHI_GET_SIZE_FLAG(actor) == ISHI_SIZE_SMALL_ROCK;
+        case ACTOR_EN_MM:
+            return false;
+        case ACTOR_EN_BOMBF:
+        case ACTOR_EN_KUSA:
+        case ACTOR_EN_KUSA2:
+        case ACTOR_OBJ_GRASS_CARRY:
+            return Player_GetStrength() > PLAYER_STRENGTH_DEKU;
+        default:
+            return true;
+    }
+#else
     switch (actor->id) {
         case ACTOR_BG_HEAVY_BLOCK:
         case ACTOR_BG_TOKI_SWD:
@@ -200,6 +221,7 @@ static bool CanMouthGrab(Actor* actor) {
         default:
             return true;
     }
+#endif
 }
 
 static bool IsVanillaGrabWall(PlayState* play, Player* player) {
@@ -440,7 +462,7 @@ static void UpdateGrabPut(PlayState* play, WolfBody* body, const WolfInput* in) 
         return;
     }
     if (isHolding) {
-        sHeld->speedXZ = 0.0f;
+        WOLF_ACTOR_SPEED(sHeld) = 0.0f;
         sHeld->velocity.y = 0.0f;
         sHeld->world.pos.x += sPutDistance * Math_SinS(gWolf.shapeYaw);
         sHeld->world.pos.z += sPutDistance * Math_CosS(gWolf.shapeYaw);
@@ -466,7 +488,7 @@ static void ThrowHeld(PlayState* play, Player* player) {
         return;
     }
     sHeld->world.rot.y = gWolf.shapeYaw;
-    sHeld->speedXZ = TpSpeed(THROW_SPEED_H);
+    WOLF_ACTOR_SPEED(sHeld) = TpSpeed(THROW_SPEED_H);
     sHeld->velocity.y = TpSpeed(THROW_SPEED_V);
     FreeHeld(play, player);
     Player_PlaySfx(&player->actor, NA_SE_PL_THROW);
@@ -489,13 +511,32 @@ static void UpdateGrabThrow(PlayState* play, WolfBody* body, const WolfInput* in
     }
 }
 
+// MM's light blocks are Obj_Oshihiki types 0 and 3 (ObjOshihiki_StrongEnough); OoT's heavy ones are 2, 3, 6, 7.
 static bool IsHeavyBlock(Actor* block) {
     s32 type = block->params & 0xF;
+#ifdef S2H_MOD
+    return block->id == ACTOR_OBJ_OSHIHIKI && type != 0 && type != 3;
+#else
     return block->id == ACTOR_OBJ_OSHIHIKI && (type == 2 || type == 3 || type == 6 || type == 7);
+#endif
 }
 
+// Walls that turn when pushed: Great Bay Temple's valves in MM, the Forest Temple and Shadow Temple walls in OoT.
 static bool IsTurnBlock(Actor* block) {
+#ifdef S2H_MOD
+    return block->id == ACTOR_BG_DBLUE_MOVEBG;
+#else
     return block->id == ACTOR_BG_MORI_KAITENKABE || block->id == ACTOR_BG_HAKA_GATE;
+#endif
+}
+
+// Blocks that slide on their own once shoved: MM's ice-sliding and frozen-enemy blocks, OoT's Ice Cavern block.
+static bool IsSlidingBlock(Actor* block) {
+#ifdef S2H_MOD
+    return block->id == ACTOR_OBJ_SKATEBLOCK || block->id == ACTOR_OBJ_ICEBLOCK;
+#else
+    return block->id == ACTOR_BG_GND_ICEBLOCK;
+#endif
 }
 
 // TP's RFLG0_UNK_8 front-wall test: a movable, grabbable dynapoly face straight ahead of the wolf.
@@ -545,7 +586,7 @@ static void StartPushPullWait(WolfBody* body, bool isAligning) {
 static void StartPushMove(Actor* block) {
     SwitchModuleProc(&kPushMove);
     sIsTurnBlock = IsTurnBlock(block);
-    sIsAutoPush = block->id == ACTOR_BG_GND_ICEBLOCK;
+    sIsAutoPush = IsSlidingBlock(block);
     if (sIsTurnBlock) {
         SetAnim(sAnims.pushStart, 1.0f, 0.0f, -1.0f, 3.0f);
     } else {
@@ -703,7 +744,7 @@ static bool TryCarryAction(PlayState* play, WolfBody* body, const WolfInput* in)
 }
 
 // Outside the wolf no proc runs: an item still in the mouth when the form ends is let go where it hangs.
-static void ReleaseAfterForm(void) {
+static void ReleaseAfterForm(WOLF_PLAYER_UPDATE_PARAMS) {
     if (sHeld == NULL || gIsWolf || gPlayState == NULL) {
         return;
     }
@@ -715,7 +756,7 @@ static void ReleaseAfterForm(void) {
     ForgetHeld();
 }
 
-static void ForgetCarry(int16_t sceneNum) {
+static void ForgetCarry(WOLF_SCENE_INIT_PARAMS) {
     ForgetHeld();
     sOffer = NULL;
 }

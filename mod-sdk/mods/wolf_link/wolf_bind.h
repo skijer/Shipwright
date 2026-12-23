@@ -2,9 +2,7 @@
 #ifndef WOLF_BIND_H
 #define WOLF_BIND_H
 
-#include "functions.h"
-#include "macros.h"
-#include "variables.h"
+#include "wolf_host.h"
 
 // daMidna_c::getMtxHairTop reached 100 along hair_5, where the bind beam ends; false while she is not drawn.
 bool GetMidnaHairTop(Vec3f* out);

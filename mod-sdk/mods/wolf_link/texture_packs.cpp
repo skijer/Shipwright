@@ -1,5 +1,8 @@
 // Loads Dusklight/Dolphin texture packs from the mods folder: loose .dds/.png files rank like Dusklight's
 // texture_replacements/ folder, .dusk bundles like Dusklight mods, which override it.
+// Before the game headers: MM defines FLT_MAX only when <cfloat> has not.
+#include <cfloat>
+
 #include "texture_packs.h"
 
 #include <algorithm>

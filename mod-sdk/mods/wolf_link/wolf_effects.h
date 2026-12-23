@@ -2,9 +2,7 @@
 #ifndef WOLF_EFFECTS_H
 #define WOLF_EFFECTS_H
 
-#include "functions.h"
-#include "macros.h"
-#include "variables.h"
+#include "wolf_host.h"
 
 typedef enum {
     WOLF_FOOT_RUN,

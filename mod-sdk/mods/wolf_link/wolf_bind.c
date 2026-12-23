@@ -1,5 +1,3 @@
-#include <math.h>
-#include <string.h>
 
 #include "wolf_bind.h"
 #include "wolf_dome.h"

@@ -1,11 +1,11 @@
 // TP's wolf interactions: chests, item gets, talk, doors, the hang-bite, the bite-and-fling and the Poe finish.
 #include "wolf_internal.h"
+#include "wolf_hang_kill.h"
+#include "wolf_poe.h"
 #include "wolf_skills.h"
 #include "overlays/actors/ovl_En_Box/z_en_box.h"
 
 void Player_DrawGetItemImpl(PlayState* play, Player* player, Vec3f* refPos, s32 drawIdPlusOne);
-void Player_Action_8084E6D4(Player* player, PlayState* play);
-void Player_Action_80845EF8(Player* player, PlayState* play);
 
 typedef struct {
     WolfAnim boxOpen;
@@ -48,6 +48,7 @@ typedef struct {
     bool isLooping;
     f32 rate;
     s16 yaw;
+    u32 pressHistory;
 } HangBite;
 
 typedef struct {
@@ -155,9 +156,16 @@ typedef struct {
 
 #define HANG_DROP 135.0f
 
+#define HANG_MIN_FLOOR_CLEARANCE 1.0f
+
 #define HANG_BITE_RADIUS 60.0f
 
 #define HANG_BITE_HEIGHT 120.0f
+
+// The user's rule on top of TP's: A mashed at 5 presses a second or more, over the last second, makes the next bite
+// a kill on Poes, Lizalfos and Stalfos.
+#define MASH_WINDOW_FRAMES 20
+#define MASH_KILL_PRESSES 5
 
 // The TP enemy flies itself once released; OoT enemies don't, so the wolf throws them on this arc.
 #define FLING_SPEED_H 20.0f
@@ -180,12 +188,6 @@ typedef struct {
 #define DOWN_HIT_RADIUS 100.0f
 
 #define DOWN_HIT_HEIGHT 50.0f
-
-#define DOWN_FINISH_RADIUS 60.0f
-
-#define DOWN_FINISH_HEIGHT 120.0f
-
-#define DOWN_FINISH_FRAMES 3
 
 #define DOWN_ROLL_SPEED 13.0f
 
@@ -225,14 +227,21 @@ static const TpAnm kBackJumpAnm = { 11, 0.8f, 0, 2, 12 };
 
 static const TpAnm kBackLandAnm = { 28, 1.0f, 0, 3, 1 };
 
-// The OoT enemies that answer TP's onWolfEnemyBiteAll: small ones get flung, large ones let the wolf hang on.
+// The enemies that answer TP's onWolfEnemyBiteAll: small ones get flung, large ones let the wolf hang on.
+#ifdef S2H_MOD
+static const s16 kFlingTargets[] = { ACTOR_EN_FIREFLY,  ACTOR_EN_TITE, ACTOR_EN_CROW, ACTOR_EN_SB,
+                                     ACTOR_EN_NEO_REEBA, ACTOR_EN_BAT,  ACTOR_EN_WF,   ACTOR_EN_SKB,
+                                     ACTOR_EN_RAIL_SKB,  ACTOR_EN_MKK,  ACTOR_EN_GRASSHOPPER };
+
+static const s16 kHangTargets[] = { ACTOR_EN_DINOFOS, ACTOR_EN_JSO,     ACTOR_EN_JSO2,   ACTOR_EN_IK,
+                                    ACTOR_EN_RD,      ACTOR_EN_KAIZOKU, ACTOR_EN_DODONGO };
+#else
 static const s16 kFlingTargets[] = { ACTOR_EN_FIREFLY, ACTOR_EN_TITE, ACTOR_EN_CROW, ACTOR_EN_DODOJR, ACTOR_EN_SB,
                                      ACTOR_EN_REEBA,   ACTOR_EN_BW,   ACTOR_EN_NY,   ACTOR_EN_WF,     ACTOR_EN_SKB };
 
 static const s16 kHangTargets[] = { ACTOR_EN_ZF, ACTOR_EN_TEST,  ACTOR_EN_IK,     ACTOR_EN_MB,
                                     ACTOR_EN_RD, ACTOR_EN_GELDB, ACTOR_EN_DODONGO };
-
-static const s16 kPoes[] = { ACTOR_EN_POH, ACTOR_EN_PO_FIELD, ACTOR_EN_PO_SISTERS };
+#endif
 
 static InteractAnims sAnims;
 static bool sHasAnims;
@@ -320,11 +329,6 @@ static bool IsAlive(PlayState* play, Actor* enemy) {
     return enemy != NULL && IsLiveActor(play, enemy) && enemy->colChkInfo.health > 0;
 }
 
-// TP's checkDownFlg: an OoT Poe is down while it flashes from a hit, or once its health is gone.
-static bool IsEnemyDown(Actor* enemy) {
-    return enemy->colChkInfo.health == 0 || enemy->colorFilterTimer > 0;
-}
-
 // TP's dComIfGp_getVibration().StartShock: only the player's own pad shakes.
 static void StartShock(WolfBody* body, s32 strength, f32 tpFrames) {
     if (body->player == NULL) {
@@ -355,7 +359,7 @@ static void StartBackFlipLand(WolfBody* body) {
     SetAnimTp(sAnims.backFlipEnd, &kBackLandAnm);
     gWolf.speedF = 0.0f;
     gWolf.pendingEffects |= PENDING_SMALL_LAND_CENTER;
-    Player_PlaySfx(body->actor, NA_SE_PL_LAND);
+    Player_PlaySfx(body->actor, WOLF_SFX_LAND);
 }
 
 // TP's procWolfBackJumpInit(1) after a Poe pounce and (2) after the kick off an enemy.
@@ -374,10 +378,6 @@ static void StartBackFlip(WolfBody* body, BackFlip flip) {
 }
 
 static void UpdateBackFlip(PlayState* play, WolfBody* body, const WolfInput* in) {
-    gWolf.procTimer++;
-    if (gWolf.procTimer > DOWN_FINISH_FRAMES) {
-        gWolf.attackActive = false;
-    }
     if (IsAnimDone() && IsOnGround(body)) {
         StartBackFlipLand(body);
     }
@@ -418,7 +418,8 @@ static bool PlaceOnEnemy(PlayState* play, WolfBody* body, Actor* enemy) {
     Vec3f from = body->actor->world.pos;
     Vec3f to = enemy->focus.pos;
     to.x -= TpLength(HANG_BACK_OFFSET) * Math_SinS(gWolf.shapeYaw);
-    to.y -= TpLength(HANG_DROP);
+    // A Poe floats at the wolf's height, so TP's drop under its eyes would sink the wolf through the floor.
+    to.y = MAX(to.y - TpLength(HANG_DROP), body->actor->floorHeight + HANG_MIN_FLOOR_CLEARANCE);
     to.z -= TpLength(HANG_BACK_OFFSET) * Math_CosS(gWolf.shapeYaw);
     Vec3f hit;
     CollisionPoly* poly;
@@ -443,6 +444,10 @@ static void StartHangBite(PlayState* play, WolfBody* body) {
     sHang.isLooping = false;
     sHang.rate = HANG_ANM_SPEED_MIN;
     sHang.yaw = gWolf.shapeYaw;
+    sHang.pressHistory = 0;
+    if (IsWolfPoe(enemy)) {
+        HoldWolfPoe(enemy);
+    }
     if (!PlaceOnEnemy(play, body, enemy)) {
         StartJumpKick(body);
         return;
@@ -451,10 +456,32 @@ static void StartHangBite(PlayState* play, WolfBody* body) {
     PlayVoice("WL_V_BITE_ATTACK");
 }
 
+static s32 CountRecentPresses(void) {
+    s32 presses = 0;
+    for (u32 history = sHang.pressHistory; history != 0; history >>= 1) {
+        presses += history & 1;
+    }
+    return presses;
+}
+
+static bool IsMashingHard(void) {
+    return CountRecentPresses() >= MASH_KILL_PRESSES;
+}
+
 // TP's setWolfBiteDamage: the bite lands through the wolf's own attack cylinder, so the enemy takes it as OoT damage.
-static void BiteHungEnemy(PlayState* play, WolfBody* body) {
-    SetAttackCollider(play, body, HANG_BITE_RADIUS, HANG_BITE_HEIGHT, HANG_BACK_OFFSET, false);
+// A held Poe is frozen out of collision, so it takes TP's direct bite instead. False once the enemy lets go.
+static bool BiteHungEnemy(PlayState* play, WolfBody* body) {
     StartShock(body, 3, 31.0f);
+    bool isKillingBite = IsMashingHard();
+    if (IsWolfPoe(sHang.enemy)) {
+        return !BiteWolfPoe(play, sHang.enemy, isKillingBite);
+    }
+    if (isKillingBite && IsHangKillTarget(sHang.enemy)) {
+        KillHungEnemy(play, sHang.enemy);
+        return false;
+    }
+    SetAttackCollider(play, body, HANG_BITE_RADIUS, HANG_BITE_HEIGHT, HANG_BACK_OFFSET, WOLF_ATTACK_WEAK);
+    return true;
 }
 
 static void PauseHangAt(f32 frame) {
@@ -481,8 +508,8 @@ static void UpdateHangLoop(PlayState* play, WolfBody* body, const WolfInput* in)
         } else {
             PauseHangAt(isAtRestA ? HANG_REST_FRAME_A : HANG_REST_FRAME_B);
         }
-    } else if (DidFramePass(14.0f) || DidFramePass(36.0f)) {
-        BiteHungEnemy(play, body);
+    } else if ((DidFramePass(14.0f) || DidFramePass(36.0f)) && !BiteHungEnemy(play, body)) {
+        StartJumpKick(body);
     } else if (DidFramePass(7.5f) || DidFramePass(30.0f)) {
         PlayVoice("WL_V_BITE_ATTACK");
     } else if (DidFramePass(20.0f)) {
@@ -497,6 +524,10 @@ static void UpdateHangBite(PlayState* play, WolfBody* body, const WolfInput* in)
         StartJumpKick(body);
         return;
     }
+    if (IsWolfPoe(sHang.enemy)) {
+        HoldWolfPoe(sHang.enemy);
+    }
+    sHang.pressHistory = ((sHang.pressHistory << 1) | (in->aPress ? 1 : 0)) & ((1u << MASH_WINDOW_FRAMES) - 1);
     AddCalcAngle(&gWolf.shapeYaw, sHang.yaw, 2, 0x2000, 0x800);
     gWolf.moveYaw = gWolf.shapeYaw;
     if (in->aPress) {
@@ -610,6 +641,15 @@ static bool IsBiteCut(void) {
     return isSideBite || gWolf.proc == PROC_WOLF_JUMP_ATTACK || IsModuleProc(&kChargeJumpProc);
 }
 
+// TP's e_po takes the hang-bite as the large enemies do.
+static bool IsHangTarget(Actor* enemy) {
+    return IsActorIn(enemy, kHangTargets, ARRAY_COUNT(kHangTargets)) || IsWolfPoe(enemy);
+}
+
+Actor* GetWolfHungEnemy(void) {
+    return IsModuleProc(&kHangBiteProc) ? sHang.enemy : NULL;
+}
+
 // TP's onWolfEnemyBiteAll: the bitten enemy grants a hang only to the targeted A leap, a fling to the bites.
 static void UpdateBiteGrant(WolfBody* body) {
     if (!IsBiteCut()) {
@@ -623,8 +663,8 @@ static void UpdateBiteGrant(WolfBody* body) {
     if (enemy == NULL) {
         return;
     }
-    if (IsModuleProc(&kChargeJumpProc) && HasAnim(sAnims.catchStart) &&
-        IsActorIn(enemy, kHangTargets, ARRAY_COUNT(kHangTargets)) && IsWolfSkillOwned(WOLF_SKILL_HANG_BITE)) {
+    if (IsModuleProc(&kChargeJumpProc) && HasAnim(sAnims.catchStart) && IsHangTarget(enemy) &&
+        IsWolfSkillOwned(WOLF_SKILL_HANG_BITE)) {
         sBite.enemy = enemy;
         sBite.grant = BITE_HANG;
     } else if (IsActorIn(enemy, kFlingTargets, ARRAY_COUNT(kFlingTargets))) {
@@ -681,7 +721,7 @@ static void StartChargeJump(PlayState* play, WolfBody* body) {
     SwitchModuleProc(&kChargeJumpProc);
     ClearBite();
     FaceLockOn(body);
-    SetAttackCollider(play, body, CJUMP_RADIUS, CJUMP_HEIGHT, CJUMP_RADIUS_OFFSET, true);
+    SetAttackCollider(play, body, CJUMP_RADIUS, CJUMP_HEIGHT, CJUMP_RADIUS_OFFSET, WOLF_ATTACK_STRONG);
     SetAnimTp(WANM_ATTACK_A_START, &kNjumpAerialAnm);
     AimChargeJump(body, &h, &v);
     LeaveGroundWithSpeed(body, CLAMP(h, CJUMP_MIN_H, CJUMP_MAX_H), v);
@@ -723,16 +763,16 @@ static void UpdateChargeJump(PlayState* play, WolfBody* body, const WolfInput* i
     gWolf.attackActive = true;
 }
 
-static bool CanFinishPoe(WolfBody* body) {
-    Actor* target = body->focus;
-    return target != NULL && IsActorIn(target, kPoes, ARRAY_COUNT(kPoes)) && IsEnemyDown(target) &&
-           Math_Vec3f_DistXZ(&body->actor->world.pos, &target->world.pos) < TpLength(DOWN_MAX_DISTANCE) &&
-           HasAnim(sAnims.poeStart);
+// TP's FINISH do-status: a downed Poe leaves the lock-on, so it is found by reach, not by target.
+static Actor* FindFinishablePoe(WolfBody* body) {
+    Actor* poe = GetWolfFinishablePoe();
+    bool isInReach = poe != NULL &&
+                     Math_Vec3f_DistXZ(&body->actor->world.pos, &poe->world.pos) < TpLength(DOWN_MAX_DISTANCE);
+    return isInReach && HasAnim(sAnims.poeStart) ? poe : NULL;
 }
 
 // TP's procWolfDownAttackInit: a ballistic pounce solved to land 80 short of the downed Poe.
-static void StartDownAttack(PlayState* play, WolfBody* body) {
-    Actor* target = body->focus;
+static void StartDownAttack(PlayState* play, WolfBody* body, Actor* target) {
     f32 scale = RenderScale();
     Vec3f landing = target->world.pos;
     Vec3f probe = landing;
@@ -759,20 +799,19 @@ static void StartDownAttack(PlayState* play, WolfBody* body) {
     PlayVoice("WOLFATTACK_WIND_S");
 }
 
-// OoT Poes hover even when stunned: their floor stands in for TP's grounded down pos.
 static bool IsPoeUnderJaws(PlayState* play, WolfBody* body) {
     Actor* enemy = sDownEnemy;
     Vec3f head;
-    if (enemy == NULL || !IsLiveActor(play, enemy) || !IsEnemyDown(enemy) ||
+    if (enemy == NULL || !IsLiveActor(play, enemy) || !IsWolfPoeDown(enemy) ||
         !GetJointWorldPos(body->actor, HEAD_JOINT, &head)) {
         return false;
     }
-    f32 enemyGround = enemy->floorHeight > BGCHECK_Y_MIN ? enemy->floorHeight : enemy->world.pos.y;
     return Math_Vec3f_DistXZ(&head, &enemy->world.pos) < TpLength(DOWN_HIT_RADIUS) &&
-           fabsf(enemyGround - body->actor->world.pos.y) < TpLength(DOWN_HIT_HEIGHT);
+           fabsf(enemy->world.pos.y - body->actor->world.pos.y) < TpLength(DOWN_HIT_HEIGHT);
 }
 
 static void StartDownAtLand(WolfBody* body) {
+    PullWolfPoe();
     SwitchModuleProc(&kDownAtLandProc);
     SetAnimTp(sAnims.poeEnd, &kFrontRollAnm);
     gWolf.speedF = 0.0f;
@@ -812,20 +851,14 @@ static void UpdateDownAttack(PlayState* play, WolfBody* body, const WolfInput* i
     }
 }
 
-// TP's onWolfDownPullEndFlg: the soul comes out as one strong bite the Poe takes through OoT's own damage.
+// TP's onWolfDownPullEndFlg: the soul comes out.
 static void FinishPoe(PlayState* play, WolfBody* body) {
-    if (sDownEnemy != NULL && IsLiveActor(play, sDownEnemy)) {
-        sDownEnemy->freezeTimer = 0;
-    }
     sDownEnemy = NULL;
+    FinishWolfPoe(play, body->actor);
     StartBackFlip(body, FLIP_AFTER_POUNCE);
-    SetAttackCollider(play, body, DOWN_FINISH_RADIUS, DOWN_FINISH_HEIGHT, DOWN_LAND_SHORT, true);
 }
 
 static void UpdateDownAtLand(PlayState* play, WolfBody* body, const WolfInput* in) {
-    if (sDownEnemy != NULL && IsLiveActor(play, sDownEnemy)) {
-        sDownEnemy->freezeTimer = FROZEN_FRAMES;
-    }
     if (IsAnimDone()) {
         if (gWolf.anim == sAnims.pullOut || !HasAnim(sAnims.pullOut)) {
             FinishPoe(play, body);
@@ -867,12 +900,16 @@ static void UpdateDownAtMissLand(PlayState* play, WolfBody* body, const WolfInpu
 
 // TP's decideDoStatus for the wolf: FINISH on a downed Poe, else A at a target is the leap (UNK_139).
 static bool TryInteractAction(PlayState* play, WolfBody* body, const WolfInput* in) {
-    if (!in->aPress || body->focus == NULL || !IsOnGround(body) || !LoadInteractAnims()) {
+    if (!in->aPress || !IsOnGround(body) || !LoadInteractAnims()) {
         return false;
     }
-    if (CanFinishPoe(body)) {
-        StartDownAttack(play, body);
+    Actor* downPoe = FindFinishablePoe(body);
+    if (downPoe != NULL) {
+        StartDownAttack(play, body, downPoe);
         return true;
+    }
+    if (body->focus == NULL) {
+        return false;
     }
     WolfDir dir = GetCutDirection(in);
     if (dir != DIR_NONE && dir != DIR_FORWARD) {
@@ -883,12 +920,13 @@ static bool TryInteractAction(PlayState* play, WolfBody* body, const WolfInput* 
 }
 
 static bool IsHoldingUpItem(Player* player) {
-    return player->actionFunc == Player_Action_8084E6D4 && player->av2.actionVar2 != 0;
+    return player->actionFunc == WOLF_ACTION_GET_ITEM && player->av2.actionVar2 != 0;
 }
 
 static Actor* GetOpeningChest(Player* player) {
     Actor* chest = player->interactRangeActor;
-    if (chest == NULL || chest->id != ACTOR_EN_BOX || ((EnBox*)chest)->unk_1F4 == 0 || IsHoldingUpItem(player)) {
+    if (chest == NULL || chest->id != ACTOR_EN_BOX || WOLF_CHEST_OPEN_STATE((EnBox*)chest) == 0 ||
+        IsHoldingUpItem(player)) {
         return NULL;
     }
     return chest;
@@ -913,7 +951,7 @@ static void EndInteraction(WolfBody* body, bool keepsFacing) {
 
 // TP's procCoOpenTreasureInit: OoT's kick (an item already owned) is TP's full-length open, the slow open stops at 21.
 static void StartOpenChest(WolfBody* body, Actor* chest) {
-    bool isKick = ((EnBox*)chest)->unk_1F4 < 0;
+    bool isKick = WOLF_CHEST_OPEN_STATE((EnBox*)chest) < 0;
     SwitchModuleProc(&kOpenChestProc);
     SetAnim(sAnims.boxOpen, 1.0f, 0.0f, isKick ? -1.0f : TRES_OPEN_SHORT_END, BASE_INTERP);
     SetRootOverride(1.0f);
@@ -992,7 +1030,7 @@ static void UpdateGetItem(PlayState* play, WolfBody* body, const WolfInput* in) 
     PinWolf(body);
 }
 
-// TP's procCoTalk: no talk animation, the blended wait turned toward the speaker; Navi stands in for Midna.
+// TP's procCoTalk: no talk animation, the blended wait turned toward the speaker; the fairy stands in for Midna.
 static void StartTalk(WolfBody* body) {
     SwitchModuleProc(&kTalkProc);
     gWolf.speedF = 0.0f;
@@ -1011,7 +1049,7 @@ static void UpdateTalk(PlayState* play, WolfBody* body, const WolfInput* in) {
         return;
     }
     Actor* speaker = player->talkActor;
-    if (speaker != NULL && speaker != player->naviActor) {
+    if (speaker != NULL && speaker != WOLF_FAIRY_ACTOR(player)) {
         s16 toSpeaker = Math_Vec3f_Yaw(&body->actor->world.pos, &speaker->world.pos);
         AddCalcAngle(&gWolf.shapeYaw, toSpeaker, TALK_TURN_SCALE, TALK_TURN_MAX, TALK_TURN_MIN);
     }
@@ -1023,7 +1061,7 @@ static void UpdateTalk(PlayState* play, WolfBody* body, const WolfInput* in) {
 
 // TP has no wolf door animation: the door swings on Link's timing while the wolf walks through at his pace.
 static void UpdateDoor(PlayState* play, WolfBody* body, const WolfInput* in) {
-    if (body->player->actionFunc != Player_Action_80845EF8) {
+    if (body->player->actionFunc != WOLF_ACTION_KNOB_DOOR) {
         EndInteraction(body, false);
         return;
     }
@@ -1057,7 +1095,7 @@ static void StartGameDrivenProc(PlayState* play, WolfBody* body) {
         StartTalk(body);
         return;
     }
-    if (player->actionFunc == Player_Action_80845EF8) {
+    if (player->actionFunc == WOLF_ACTION_KNOB_DOOR) {
         SwitchModuleProc(&kDoorProc);
     }
 }
@@ -1083,16 +1121,32 @@ static bool GetJointPointWorldPos(Actor* actor, s32 joint, Vec3f* local, Vec3f* 
     return true;
 }
 
+#ifdef S2H_MOD
+// Vanilla's held-item draw, skipped with Link's body, is what takes the get-item object's load message in MM.
+static bool IsGetItemObjectReady(Player* player) {
+    if (player->giObjectLoading && osRecvMesg(&player->giObjectLoadQueue, NULL, OS_MESG_NOBLOCK) != 0) {
+        return false;
+    }
+    player->giObjectLoading = false;
+    return true;
+}
+#else
+static bool IsGetItemObjectReady(Player* player) {
+    return true;
+}
+#endif
+
 // TP's mItemPos is the wolf's head top; vanilla's held-item draw is skipped with Link's body.
-static void DrawHeldGetItem(Actor* actor, PlayState* play, bool* drawVanilla) {
+static void DrawHeldGetItem(WOLF_ACTOR_DRAW_PARAMS) {
     Player* player = (Player*)actor;
-    if (!gIsWolf || !gAssetsLoaded || player->unk_862 == 0) {
+    s32 drawIdPlusOne = ABS(WOLF_GET_ITEM_DRAW_ID(player));
+    if (!gIsWolf || !gAssetsLoaded || drawIdPlusOne == 0 || !IsGetItemObjectReady(player)) {
         return;
     }
     Vec3f headTopLocal = { 0.0f, HEAD_TOP_LOCAL_Y, 0.0f };
     Vec3f headTop;
     if (GetJointPointWorldPos(actor, HEAD_JOINT, &headTopLocal, &headTop)) {
-        Player_DrawGetItemImpl(play, player, &headTop, ABS(player->unk_862));
+        Player_DrawGetItemImpl(gPlayState, player, &headTop, drawIdPlusOne);
     }
 }
 
@@ -1100,5 +1154,5 @@ void InitWolfInteract(void) {
     RegisterWolfActionHook(TryInteractAction);
     RegisterWolfPreStepHook(TryBittenAction);
     RegisterWolfFrameHook(UpdateInteractFrame);
-    SOH_REGISTER_HOOK_FOR_ID(gApi, OnActorDraw, ACTOR_PLAYER, DrawHeldGetItem);
+    WOLF_REGISTER_ACTOR_DRAW(gApi, ACTOR_PLAYER, DrawHeldGetItem);
 }

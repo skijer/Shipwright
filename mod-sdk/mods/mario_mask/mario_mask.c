@@ -1,24 +1,37 @@
 #include <stdbool.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 
+#include "mario_ailments.h"
 #include "mario_body.h"
 #include "mario_buttons.h"
+#include "mario_coins.h"
 #include "mario_config.h"
 #include "mario_controls.h"
+#include "mario_dpad.h"
+#include "mario_elements.h"
 #include "mario_form.h"
 #include "mario_item.h"
 #include "mario_menu.h"
+#include "mario_meter.h"
+#include "mario_music.h"
+#include "mario_native_items.h"
 #include "mario_net.h"
-#include "mario_page.h"
+#include "mario_nozzle.h"
 #include "mario_particles.h"
+#include "mario_pause.h"
 #include "mario_powers.h"
 #include "mario_rando.h"
 #include "mario_rom.h"
+#include "mario_story.h"
+#include "mario_timed.h"
+#include "mario_wheel.h"
 
 #define MARIO_BETA_CVAR "gMods.MarioMask.BetaNoticeVersion"
 #define MARIO_BETA_VERSION 1
 
-static const char* const sRequiredHooks[] = { "OnGameFrameUpdate", "OnActorPlaySfx" };
+static const char* const sRequiredHooks[] = { "OnGameFrameUpdate",   "OnGameStateMainStart", "OnActorPlaySfx",
+                                              "OnKaleidoInput",      "OnInterfaceDrawEnd",   "OnCameraResolveView",
+                                              "OnPlayerHealthChange" };
 static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sRequiredHooks,
                                                   ARRAY_COUNT(sRequiredHooks) };
 static const SOHModApi* sApi;
@@ -30,7 +43,7 @@ static void TellBetaOnce(void) {
         return;
     }
     sApi->TellPlayer("Mario Mask (Beta)", "Mario Mask is a beta: expect bugs and missing moves. Please report "
-                                       "what you find in Skijer's thread on the HM Discord.");
+                                          "what you find in Skijer's thread on the HM Discord.");
     CVarSetInteger(MARIO_BETA_CVAR, MARIO_BETA_VERSION);
     CVarSave();
 }
@@ -69,6 +82,9 @@ static void UpdateFrame(void) {
     FinishSetupOnFirstFrame();
     FollowMarioModeSwitch();
     MarioPowers_GrantWithMask();
+    MarioStory_Update(gPlayState);
+    MarioTimed_Update(gPlayState);
+    MarioWheel_Update(gPlayState);
     MarioParticles_EnsureActor(gPlayState);
 }
 
@@ -93,8 +109,17 @@ SOH_MOD_EXPORT void ModInit(void) {
     MarioNet_Register(sApi);
     MarioParticles_Register(sApi);
     MarioButtons_Register(sApi);
+    MarioNativeItems_Register(sApi);
+    MarioAilments_Register(sApi);
     MarioItem_Register(sApi);
-    MarioPage_Register(sApi);
+    MarioElements_Register(sApi);
+    MarioCoins_Register(sApi);
+    MarioMeter_Register(sApi);
+    MarioNozzle_Register(sApi);
+    MarioMusic_Register(sApi);
+    MarioDPad_Register(sApi);
+    MarioPause_Register(sApi);
+    MarioWheel_Register(sApi);
     MarioPowers_Register(sApi);
     MarioForm_Register(sApi);
     SOH_REGISTER_HOOK(sApi, OnGameFrameUpdate, UpdateFrame);

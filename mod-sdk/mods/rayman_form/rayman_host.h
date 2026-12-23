@@ -13,6 +13,9 @@
 #include "soh/ModApi/ModMenu/ModUI.h"
 
 #define RAYMAN_FORM_KEY "rayman_form.rayman"
+#define RAYMAN_IS_RANDO IS_RANDO
+#define RAYMAN_LINK_HEALTH (gSaveContext.health)
+#define RAYMAN_LINK_CAPACITY (gSaveContext.healthCapacity)
 // Rayman stands 2.18 Rayman 2 units (metres) to the tips of his hair; at this scale he is a head taller than Link.
 #define RAYMAN_GAME_UNITS_PER_METRE 25.0f
 #define RAYMAN_HEIGHT 55.0f

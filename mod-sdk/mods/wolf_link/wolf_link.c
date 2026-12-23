@@ -1,8 +1,12 @@
 #include "wolf_internal.h"
 #include "wolf_carry.h"
 #include "wolf_damage.h"
+#include "wolf_poe.h"
 #include "wolf_skills.h"
 #include "wolf_transform.h"
+#if WOLF_IS_MM
+#include "z64logic.h"
+#endif
 
 const SOHModApi* gApi;
 WolfState gWolf;
@@ -30,12 +34,12 @@ static void UpdateWolf(PlayState* play, Player* player);
 static void EnterWolf(PlayState* play, Player* player);
 static void ExitWolf(PlayState* play, Player* player);
 static void DarkenBody(Actor* actor, PlayState* play, Color_RGBA8* grayscale);
-static void DrawWolfBody(Actor* actor, PlayState* play, bool* drawVanilla);
+static void DrawWolfBody(WOLF_ACTOR_DRAW_PARAMS);
 static void MuteLinkVoice(Actor* actor, int32_t kind, uint16_t* sfxId, bool* handled);
 static int32_t KeepForWolf(PlayState* play, Player* player);
 static void RegisterMenu(void);
-static void RunEveryFrame(void);
-static void ForgetScene(int16_t sceneNum);
+static void RunEveryFrame(WOLF_PLAYER_UPDATE_PARAMS);
+static void ForgetScene(WOLF_SCENE_INIT_PARAMS);
 static void DrawCrystalGetItem(PlayState* play, GetItemEntry* entry);
 static void RegisterCrystal(void);
 static uint16_t ResolveWolfEquipment(int32_t equipType, uint16_t value);
@@ -139,7 +143,7 @@ static void ResumeControl(PlayState* play, WolfBody* body) {
     TakeOver(play, body->player);
     gWolf.moveYaw = body->player->yaw;
     gWolf.shapeYaw = body->actor->shape.rot.y;
-    gWolf.speedF = MAX(0.0f, ToTpSpeed(body->player->linearVelocity));
+    gWolf.speedF = MAX(0.0f, ToTpSpeed(WOLF_PLAYER_SPEED(body->player)));
     StartFromCurrentPace(body);
 }
 
@@ -162,7 +166,7 @@ static void UpdateGameDriven(PlayState* play, WolfBody* body, const WolfInput* i
         ResumeControl(play, body);
         return;
     }
-    gWolf.speedF = ToTpSpeed(fabsf(body->player->linearVelocity));
+    gWolf.speedF = ToTpSpeed(fabsf(WOLF_PLAYER_SPEED(body->player)));
     gWolf.maxSpeed = NOP_MAX_SPEED;
     gWolf.shapeYaw = body->actor->shape.rot.y;
     SetBlendMoveAnim(body, -1.0f);
@@ -170,7 +174,7 @@ static void UpdateGameDriven(PlayState* play, WolfBody* body, const WolfInput* i
 
 // The engine integrates next frame what the procs decided this one, in OoT units under the wolf's own gravity.
 static void ApplyMotion(Player* player) {
-    player->linearVelocity = TpSpeed(gWolf.speedF);
+    WOLF_PLAYER_SPEED(player) = TpSpeed(gWolf.speedF);
     player->yaw = gWolf.moveYaw;
     ApplyActorMotion(&player->actor);
     LimitWolfWaterPlunge(player);
@@ -267,15 +271,15 @@ static void DarkenBody(Actor* actor, PlayState* play, Color_RGBA8* grayscale) {
     grayscale->a = darkness;
 }
 
-static void DrawWolfBody(Actor* actor, PlayState* play, bool* drawVanilla) {
+static void DrawWolfBody(WOLF_ACTOR_DRAW_PARAMS) {
     if (!gIsWolf || !gAssetsLoaded) {
         return;
     }
     Player* player = (Player*)actor;
     *drawVanilla = false;
-    DrawDome(play, actor);
-    if (player->unk_6AD == 0 || player->unk_6AD == 3) {
-        DrawWolfMesh(play, &player->actor);
+    DrawDome(gPlayState, actor);
+    if (WOLF_PLAYER_VIEW_MODE(player) == 0 || WOLF_PLAYER_VIEW_MODE(player) == 3) {
+        DrawWolfMesh(gPlayState, &player->actor);
     }
 }
 
@@ -343,19 +347,21 @@ static void RegisterMenu(void) {
     RegisterWolfSaveEditor();
 }
 
-static void RunEveryFrame(void) {
+static void RunEveryFrame(WOLF_PLAYER_UPDATE_PARAMS) {
     if (gPlayState != NULL) {
         SetVoiceEmitter(&GET_PLAYER(gPlayState)->actor);
+        UpdateWolfPoes(gPlayState);
     }
     WolfTransform_Update();
     UpdatePartnerPresence();
 }
 
-static void ForgetScene(int16_t sceneNum) {
+static void ForgetScene(WOLF_SCENE_INIT_PARAMS) {
     gAttackReady = false;
     WolfEffects_ForgetTrail();
     gPartner = NULL;
     gPartnerSpawnDelay = PARTNER_SPAWN_DELAY;
+    ForgetWolfPoes();
     WolfTransform_Forget();
     ResetWolfState();
 }
@@ -392,15 +398,22 @@ static void DrawCrystalGetItem(PlayState* play, GetItemEntry* entry) {
 static void RegisterCrystal(void) {
     SOHCustomItemDefinition crystal = Z64Items_Define(WOLF_CRYSTAL_KEY, sIconTex, sNameTex);
 
+    crystal.displayName = "Shadow Crystal";
     Z64Items_SetButtons(&crystal, SOH_CUSTOM_ITEM_C_BUTTON | SOH_CUSTOM_ITEM_DPAD);
     crystal.flags |= SOH_CUSTOM_ITEM_INSTANT;
     Z64Items_SetPlacement(&crystal, WOLF_CRYSTAL_PAGE, WOLF_CRYSTAL_SLOT, WOLF_CRYSTAL_WHEEL_PRIORITY);
+#if WOLF_IS_MM
+    // MM's transformation masks are forms too: the wolf comes from Link's own shape and goes back to it.
+    static const char* const sCrystalForms[] = { S2H_FORM_KEY_HUMAN, WOLF_FORM_KEY };
+    Z64Items_SetAllowedForms(&crystal, sCrystalForms, ARRAY_COUNT(sCrystalForms));
+#endif
     crystal.getItemEntry.drawFunc = DrawCrystalGetItem;
     Z64Items_SetTextbox(&crystal, "You got the %rShadow Crystal%w!&A shard of twilight that&"
-                                  "remembers the shape of a&beast.^Use it with %y\xA1%w to take the form&"
+                                  "remembers the shape of a&beast.^Use it with %y" WOLF_GLYPH_C "%w to take the form&"
                                   "of a wolf, and again to be&yourself.");
-    Z64Items_SetPauseText(&crystal, "%rShadow Crystal&%wPress %y\xA1%w to become a wolf. As a&"
-                                    "wolf: %y\xA0%w bites, %y\xA1%w dashes, %y\xA1%w with %y\xA4%w&hops aside.");
+    Z64Items_SetPauseText(&crystal, "%rShadow Crystal&%wPress %y" WOLF_GLYPH_C "%w to become a wolf. As a&"
+                                    "wolf: %y" WOLF_GLYPH_B "%w bites, %y" WOLF_GLYPH_C "%w dashes, %y" WOLF_GLYPH_C
+                                    "%w with %y" WOLF_GLYPH_Z "%w&hops aside.");
     Z64Items_SetCanUse(&crystal, CanUseShadowCrystal);
     Z64Items_SetAction(&crystal, UseShadowCrystal, NULL);
     Z64Items_SetLogic(&crystal, &sCrystalLogic);
@@ -441,9 +454,60 @@ static void RegisterWolfForm(void) {
     wolf.onEnter = EnterWolf;
     wolf.onExit = ExitWolf;
     wolf.update = UpdateWolf;
+#if !WOLF_IS_MM
+    // 2Ship's form registry has no voice of the form's own for the ocarina's notes.
     wolf.singOcarinaNote = SingWolfHowlNote;
+#endif
     gApi->RegisterForm(&wolf);
 }
+
+#if WOLF_IS_MM
+// MM's randomizer logic lets the wolf's bite stand in for a weapon once the seed holds the crystal.
+static void GrantWolfLogic(void) {
+    static const Z64LogicSource sCrystal = { WOLF_CRYSTAL_KEY };
+    static const char* const sBiting[] = { "CanHitSwitch", "CanAttack", "CanDamage", NULL };
+
+    if (Z64Logic_Init(gApi)) {
+        Z64Logic_GrantCapabilities(&sCrystal, sBiting);
+    }
+}
+
+static bool IsTransformationMask(u8 item) {
+    return item >= ITEM_MASK_DEKU && item <= ITEM_MASK_FIERCE_DEITY;
+}
+
+static void ReleaseButton(Input* input, u16 button) {
+    input->cur.button &= ~button;
+    input->press.button &= ~button;
+}
+
+// The wolf wears no mask, as in TP; the form registry lets transformation masks through, which would end the wolf.
+static void RefuseTransformationMasks(Player* player, Input* input) {
+    static const u16 kCButtons[] = { BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT };
+    static const u16 kDpadButtons[] = { BTN_DRIGHT, BTN_DLEFT, BTN_DDOWN, BTN_DUP };
+    if (!gIsWolf) {
+        return;
+    }
+    for (s32 i = 0; i < ARRAY_COUNT(kCButtons); i++) {
+        if (IsTransformationMask(BUTTON_ITEM_EQUIP(0, EQUIP_SLOT_C_LEFT + i))) {
+            ReleaseButton(input, kCButtons[i]);
+        }
+    }
+    if (!CVarGetInteger("gEnhancements.Dpad.DpadEquips", 0)) {
+        return;
+    }
+    for (s32 i = 0; i < ARRAY_COUNT(kDpadButtons); i++) {
+        if (IsTransformationMask(DPAD_BUTTON_ITEM_EQUIP(0, EQUIP_SLOT_D_RIGHT + i))) {
+            ReleaseButton(input, kDpadButtons[i]);
+        }
+    }
+}
+
+static void InitMajoraRules(void) {
+    GrantWolfLogic();
+    SOH_REGISTER_HOOK(gApi, OnPlayerFilterInput, RefuseTransformationMasks);
+}
+#endif
 
 SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
     gApi = api;
@@ -455,13 +519,16 @@ SOH_MOD_EXPORT const SOHModRequirements* ModGetRequirements(void) {
 
 SOH_MOD_EXPORT void ModInit(void) {
     WolfExtract_OfferIfMissing(gApi, WOLF_BLOB_PATH);
+#if WOLF_IS_MM
+    InitMajoraRules();
+#endif
     RegisterCrystal();
     InitWolfSkills();
     RegisterWolfForm();
     InitWolfModules();
     RegisterPartnerActor();
     RegisterMenu();
-    SOH_REGISTER_HOOK_FOR_ID(gApi, OnActorDraw, ACTOR_PLAYER, DrawWolfBody);
+    WOLF_REGISTER_ACTOR_DRAW(gApi, ACTOR_PLAYER, DrawWolfBody);
     SOH_REGISTER_HOOK_FOR_ID(gApi, OnActorResolveGrayscale, ACTOR_PLAYER, DarkenBody);
     SOH_REGISTER_HOOK_FOR_ID(gApi, OnActorPlaySfx, ACTOR_PLAYER, MuteLinkVoice);
     SOH_REGISTER_HOOK(gApi, OnSceneInit, ForgetScene);

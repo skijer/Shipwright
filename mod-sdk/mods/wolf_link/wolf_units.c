@@ -71,7 +71,7 @@ void AddCalcF(f32* value, f32 target, f32 scale, f32 maxStep, f32 minStep) {
 
 bool IsLiveActor(PlayState* play, Actor* wanted) {
     for (s32 category = 0; category < ACTORCAT_MAX; category++) {
-        for (Actor* actor = play->actorCtx.actorLists[category].head; actor != NULL; actor = actor->next) {
+        for (Actor* actor = WOLF_FIRST_ACTOR(play, category); actor != NULL; actor = actor->next) {
             if (actor == wanted) {
                 return actor->update != NULL;
             }

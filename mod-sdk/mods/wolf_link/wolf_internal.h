@@ -2,17 +2,7 @@
 #ifndef WOLF_INTERNAL_H
 #define WOLF_INTERNAL_H
 
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
-#include "z64items.h"
-#include "align_asset_macro.h"
-#include "functions.h"
-#include "macros.h"
-#include "variables.h"
-#include <libultraship/bridge/consolevariablebridge.h>
-#include <libultraship/bridge/resourcebridge.h>
-#include "soh/ResourceManagerHelpers.h"
+#include "wolf_host.h"
 #include "extract/wolf_blob_layout.h"
 #include "extract/wolf_extract.h"
 #include "skinned_model.h"
@@ -48,24 +38,10 @@ static const ALIGN_ASSET(2) char sNameTex[] = "__OTR__textures/item_name_custom/
 static const ALIGN_ASSET(2) char sCrystalDL[] = "__OTR__objects/object_nei_shadow_crystal/gNeiShadowCrystalDL";
 
 static const char* const sRequiredHooks[] = {
-    "OnPlayerActionHandler", "OnActorDraw",      "OnActorResolveGrayscale", "OnActorPlaySfx",
-    "OnSceneInit",           "OnPlayerUpdate",   "OnPlayerFilterInput",     "OnPlayerHealthChange",
+    "OnPlayerActionHandler", WOLF_ACTOR_DRAW_HOOK_NAME, "OnActorResolveGrayscale", "OnActorPlaySfx",
+    "OnSceneInit",           "OnPlayerUpdate",          "OnPlayerFilterInput",     "OnPlayerHealthChange",
     "OnCameraResolveView",   "OnGameFrameUpdate"
 };
-
-void Player_SetupAction(PlayState* play, Player* player, PlayerActionFunc actionFunc, s32 flags);
-
-void func_80839FFC(Player* player, PlayState* play);
-
-s32 Player_TryTakeoverInteraction(PlayState* play, Player* player);
-
-s32 Player_UpdateUpperBody(Player* player, PlayState* play);
-
-s32 Player_IsDrivenByGame(PlayState* play, Player* player);
-void Player_Action_SlideOnSlope(Player* player, PlayState* play);
-void Player_SetTurnAroundCamera(PlayState* play, s32 camItemType);
-
-s32 func_80843E64(PlayState* play, Player* player);
 
 typedef enum {
     WANM_WAIT,
@@ -514,6 +490,8 @@ static const TpAnm kNjumpAerialAnm = { 6, 1.0f, 4, 3, 7 };
 
 #define DAMAGE_STRONG 4
 
+#define DAMAGE_LEAP 8
+
 #define PAW_FRONT_LEFT 0
 
 #define PAW_FRONT_RIGHT 1
@@ -777,7 +755,15 @@ void FaceLockOn(WolfBody* body);
 void TurnShapeToLockOn(WolfBody* body);
 bool IsFreeProc(WolfProc proc);
 void SwitchProc(WolfProc proc);
-void SetAttackCollider(PlayState* play, WolfBody* body, f32 tpRadius, f32 tpHeight, f32 tpOffset, bool strong);
+typedef enum {
+    WOLF_ATTACK_WEAK,
+    WOLF_ATTACK_STRONG,
+    // Midna's charge lands as Link's jump attack: a plain strong bite took too little from OoT's enemies.
+    WOLF_ATTACK_LEAP,
+} WolfAttackStrength;
+
+void SetAttackCollider(PlayState* play, WolfBody* body, f32 tpRadius, f32 tpHeight, f32 tpOffset,
+                       WolfAttackStrength strength);
 void SubmitAttackCollider(PlayState* play, WolfBody* body);
 bool DidAttackHit(void);
 bool DidAttackBounce(void);
@@ -824,6 +810,8 @@ void TogglePartner(void);
 
 void SwitchModuleProc(const WolfModuleProc* proc);
 bool IsModuleProc(const WolfModuleProc* proc);
+// The enemy the wolf hangs from with its jaws, NULL when it hangs from none.
+Actor* GetWolfHungEnemy(void);
 bool HasProcFlag(u32 flag);
 WolfAnim FindWolfAnim(const char* name);
 void RegisterWolfActionHook(WolfActionHook hook);

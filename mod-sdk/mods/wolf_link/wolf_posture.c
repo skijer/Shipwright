@@ -101,6 +101,10 @@
 
 #define SFX_ICE 12
 
+#ifdef S2H_MOD
+#define SFX_SNOW SURFACE_MATERIAL_SNOW
+#endif
+
 #define OCARINA_NOTE_BUTTONS (BTN_A | BTN_CUP | BTN_CDOWN | BTN_CLEFT | BTN_CRIGHT)
 
 typedef enum {
@@ -190,6 +194,14 @@ static const DigDustColor kDigDustColors[] = {
     [GROUND_SNOW] = { { 255, 255, 255, 255 }, { 200, 210, 230, 255 } },
 };
 
+#ifdef S2H_MOD
+#define ELEGY_SHELL_FRAME 10
+#define ELEGY_END_FRAME 90
+#define TIME_RESET_CUTSCENE_INDEX 0xFFF7
+
+void func_80848640(PlayState* play, Player* player);
+s32 Player_TryCsAction(PlayState* play, Player* player, PlayerCsAction csAction);
+#else
 static const s16 kWarpSongEntrances[] = {
     ENTR_SACRED_FOREST_MEADOW_WARP_PAD,
     ENTR_DEATH_MOUNTAIN_CRATER_WARP_PAD,
@@ -198,6 +210,7 @@ static const s16 kWarpSongEntrances[] = {
     ENTR_GRAVEYARD_WARP_PAD,
     ENTR_TEMPLE_OF_TIME_WARP_PAD,
 };
+#endif
 
 void Player_StartTalking(PlayState* play, Actor* actor);
 void DoorAna_WaitOpen(DoorAna* this, PlayState* play);
@@ -244,6 +257,9 @@ static bool sIsHowlNoteHeld;
 static bool sHasSongPlayed;
 static bool sHasOcarinaEnded;
 static bool sHasOcarinaFlag;
+#ifdef S2H_MOD
+static s32 sElegyFrames;
+#endif
 
 static DigKind sDigKind;
 static Actor* sDigActor;
@@ -436,7 +452,7 @@ static void CountWaitIdle(PlayState* play, WolfBody* body) {
 
 // TP's checkRestHPAnime: one heart left, nothing targeted, standing still and not turning.
 static bool IsTired(WolfBody* body, const WolfInput* in) {
-    return body->player != NULL && gSaveContext.health <= TIRED_HEALTH && body->focus == NULL && !IsInputOn(in) &&
+    return body->player != NULL && WOLF_HEALTH <= TIRED_HEALTH && body->focus == NULL && !IsInputOn(in) &&
            IsStopped() && !in->aPress && !in->bPress && !in->bHeld && gWolf.shapeYaw == gWolf.prevShapeYaw;
 }
 
@@ -755,6 +771,163 @@ static void UpdateLieMove(PlayState* play, WolfBody* body, const WolfInput* in) 
     }
 }
 
+#ifdef S2H_MOD
+// Player_ActionHandler_13: a listener with its own cutscene frames the song; the Zora guitar's listens freely.
+static bool HasListenerCutscene(Player* player) {
+    Actor* listener = player->ocarinaInteractionActor;
+    return listener != NULL && listener->id != ACTOR_EN_ZOT && listener->csId != CS_ID_NONE;
+}
+
+static void FrameOcarinaCamera(PlayState* play, Player* player) {
+    Actor* listener = player->ocarinaInteractionActor;
+
+    player->stateFlags2 |= PLAYER_STATE2_USING_OCARINA;
+    if (listener == NULL || listener->id == ACTOR_EN_ZOT) {
+        return;
+    }
+    player->actor.flags |= ACTOR_FLAG_OCARINA_INTERACTION;
+    listener->flags |= ACTOR_FLAG_OCARINA_INTERACTION;
+}
+
+// func_808323C0: the item-ocarina cutscene waits its turn in the queue before the staff opens.
+static bool IsOcarinaCameraReady(PlayState* play, Player* player) {
+    if (HasListenerCutscene(player)) {
+        player->csId = CS_ID_NONE;
+        return true;
+    }
+    s16 csId = play->playerCsIds[PLAYER_CS_ID_ITEM_OCARINA];
+    if (csId > CS_ID_NONE && CutsceneManager_GetCurrentCsId() != csId) {
+        if (!CutsceneManager_IsNext(csId)) {
+            CutsceneManager_Queue(csId);
+            return false;
+        }
+        CutsceneManager_Start(csId, &player->actor);
+    }
+    player->csId = csId;
+    return true;
+}
+
+static bool IsOcarinaCamera(Camera* camera) {
+    return camera->setting == CAM_SET_ITEM1;
+}
+
+static void ReleaseOcarina(PlayState* play, Player* player) {
+    play->interfaceCtx.bButtonInterfaceDoActionActive = false;
+    CutsceneManager_Stop(play->playerCsIds[PLAYER_CS_ID_ITEM_OCARINA]);
+    player->actor.flags &= ~ACTOR_FLAG_OCARINA_INTERACTION;
+}
+
+// A howl cut short never reaches EndOcarina, so the ocarina cutscene is released here.
+static void DropOcarinaFlag(PlayState* play, WolfBody* body) {
+    if (body->player != NULL) {
+        if (!sHasOcarinaEnded) {
+            ReleaseOcarina(play, body->player);
+        }
+        body->player->stateFlags2 &= ~PLAYER_STATE2_USING_OCARINA;
+    }
+    sHasOcarinaFlag = false;
+}
+
+// Player_Action_63: a listener that accepted the interaction opens its own staff, anywhere else it plays freely.
+static void StartOcarina(PlayState* play, Player* player) {
+    if (!(player->actor.flags & ACTOR_FLAG_OCARINA_INTERACTION)) {
+        Message_DisplayOcarinaStaff(play, OCARINA_ACTION_FREE_PLAY);
+    }
+}
+
+// Player_Action_63's OCARINA_MODE_END: answer whoever asked for the song, or let Tatl speak her line.
+static void EndOcarina(PlayState* play, Player* player) {
+    Actor* listener = player->ocarinaInteractionActor;
+    ReleaseOcarina(play, player);
+    player->stateFlags2 &= ~PLAYER_STATE2_USING_OCARINA;
+    sHasOcarinaEnded = true;
+    if (player->talkActor != NULL && player->talkActor == listener && player->ocarinaInteractionDistance >= 0.0f) {
+        Player_StartTalking(play, player->talkActor);
+    } else if (player->tatlTextId < 0 && player->tatlActor != NULL) {
+        player->talkActor = player->tatlActor;
+        player->tatlActor->textId = -player->tatlTextId;
+        Player_StartTalking(play, player->talkActor);
+    }
+}
+
+static bool IsSoaringSong(u8 mode) {
+    return mode >= OCARINA_MODE_WARP_TO_GREAT_BAY_COAST && mode <= OCARINA_MODE_WARP_TO_ENTRANCE;
+}
+
+static bool IsTimeSong(u8 mode) {
+    return mode == OCARINA_MODE_APPLY_DOUBLE_SOT || mode == OCARINA_MODE_APPLY_INV_SOT_FAST ||
+           mode == OCARINA_MODE_APPLY_INV_SOT_SLOW;
+}
+
+// Player_Action_63's Song of Time: back to the dawn of the first day once no transition is under way.
+static void ReturnToFirstDay(PlayState* play) {
+    if (play->transitionTrigger != TRANS_TRIGGER_OFF || play->transitionMode != TRANS_MODE_OFF) {
+        return;
+    }
+    bool isFirstCycle = gSaveContext.save.saveInfo.playerData.threeDayResetCount == 1;
+    play->nextEntrance = isFirstCycle ? ENTRANCE(CUTSCENE, 1) : ENTRANCE(CUTSCENE, 0);
+    gSaveContext.nextCutsceneIndex = TIME_RESET_CUTSCENE_INDEX;
+    play->transitionTrigger = TRANS_TRIGGER_START;
+}
+
+// Player_Action_63's soaring and time songs: En_Test7 and En_Test6 play the effect and drive the player.
+static void StartSongEffect(PlayState* play, Player* player, u8 mode) {
+    s16 effectId = IsSoaringSong(mode) ? ACTOR_EN_TEST7 : ACTOR_EN_TEST6;
+    Vec3f* pos = &player->actor.world.pos;
+    ReleaseOcarina(play, player);
+    sHasOcarinaEnded = true;
+    if (Actor_Spawn(&play->actorCtx, play, effectId, pos->x, pos->y, pos->z, 0, 0, 0, mode) == NULL) {
+        return;
+    }
+    player->stateFlags1 &= ~PLAYER_STATE1_20000000;
+    player->csAction = PLAYER_CSACTION_NONE;
+    Player_TryCsAction(play, NULL, PLAYER_CSACTION_19);
+    player->stateFlags1 |= PLAYER_STATE1_10000000 | PLAYER_STATE1_20000000;
+}
+
+// Player_Action_88: the Elegy leaves a shell of the player's own form behind, then the song ends.
+static void UpdateElegy(PlayState* play, Player* player) {
+    sElegyFrames++;
+    if (sElegyFrames == ELEGY_SHELL_FRAME) {
+        func_80848640(play, player);
+    }
+    if (sElegyFrames > ELEGY_END_FRAME) {
+        play->msgCtx.ocarinaMode = OCARINA_MODE_END;
+        player->stateFlags1 &= ~(PLAYER_STATE1_10000000 | PLAYER_STATE1_20000000);
+    }
+}
+
+static bool HandleOcarinaMode(PlayState* play, Player* player) {
+    u8 mode = play->msgCtx.ocarinaMode;
+    if (mode == OCARINA_MODE_END) {
+        EndOcarina(play, player);
+        return true;
+    }
+    if (mode == OCARINA_MODE_APPLY_SOT) {
+        ReturnToFirstDay(play);
+        return true;
+    }
+    if (IsSoaringSong(mode) || IsTimeSong(mode)) {
+        StartSongEffect(play, player, mode);
+        return true;
+    }
+    if (mode == OCARINA_MODE_EVENT && play->msgCtx.lastPlayedSong == OCARINA_SONG_ELEGY) {
+        if (sElegyFrames == 0) {
+            ReleaseOcarina(play, player);
+            player->stateFlags1 |= PLAYER_STATE1_10000000 | PLAYER_STATE1_20000000;
+        }
+        UpdateElegy(play, player);
+        return true;
+    }
+    return false;
+}
+
+static bool IsSongPlayed(PlayState* play) {
+    u8 mode = play->msgCtx.msgMode;
+    return (mode >= MSGMODE_SONG_PLAYED && mode <= MSGMODE_DISPLAY_SONG_PLAYED_TEXT_BEGIN) ||
+           mode == MSGMODE_SONG_PROMPT_SUCCESS;
+}
+#else
 // Player_ProcessItemButtons' ocarina start: the turn-around camera frames the player, or the actor asking for a song.
 static void FrameOcarinaCamera(PlayState* play, Player* player) {
     Actor* listener = player->unk_6A8;
@@ -767,38 +940,12 @@ static void FrameOcarinaCamera(PlayState* play, Player* player) {
     }
 }
 
-// TP's howl is a free action button; here the Howl skill's button opens OoT's ocarina and the notes become howls.
-static bool TryHowl(PlayState* play, WolfBody* body, const WolfInput* in) {
-    if (!IsFreeToAct(body, in) || !WasWolfSkillPressed(play, WOLF_SKILL_HOWL)) {
-        return false;
-    }
-    SwitchModuleProc(&kHowlProc);
-    SetPoseTp(POSE_SIT, &kSittingAnm);
-    FaceYaw(gWolf.shapeYaw);
-    gWolf.speedF = 0.0f;
-    sHasOcarinaStarted = false;
-    sIsHowlNoteHeld = false;
-    sHasSongPlayed = false;
-    sHasOcarinaEnded = false;
-    sHasOcarinaFlag = true;
-    FrameOcarinaCamera(play, body->player);
+static bool IsOcarinaCameraReady(PlayState* play, Player* player) {
     return true;
 }
 
-// KEEP4's turn-around frames a standing Link's chest; the sitting wolf, its head reaching toward the camera and
-// Midna on its back, is framed from further back and lower.
-static void FrameHowlingWolf(Camera* camera, Vec3f* eye, Vec3f* at, Vec3f* up) {
-    if (!sHasOcarinaFlag || camera == NULL || camera->thisIdx != CAM_ID_MAIN ||
-        camera->setting != CAM_SET_TURN_AROUND) {
-        return;
-    }
-
-    Vec3f toEye;
-
-    Math_Vec3f_Diff(eye, at, &toEye);
-    Math_Vec3f_Scale(&toEye, HOWL_CAMERA_PULL_BACK);
-    Math_Vec3f_Sum(at, &toEye, eye);
-    at->y -= HOWL_CAMERA_DROP;
+static bool IsOcarinaCamera(Camera* camera) {
+    return camera->thisIdx == CAM_ID_MAIN && camera->setting == CAM_SET_TURN_AROUND;
 }
 
 // A howl cut short never reaches EndOcarina, so the turn-around camera is released here.
@@ -854,10 +1001,60 @@ static void EndOcarina(PlayState* play, Player* player) {
     }
 }
 
+static bool HandleOcarinaMode(PlayState* play, Player* player) {
+    if (play->msgCtx.ocarinaMode == OCARINA_MODE_02) {
+        StartWarpSong(play, player);
+        return true;
+    }
+    if (play->msgCtx.ocarinaMode == OCARINA_MODE_04) {
+        EndOcarina(play, player);
+        return true;
+    }
+    return false;
+}
+
 static bool IsSongPlayed(PlayState* play) {
     u8 mode = play->msgCtx.msgMode;
     return (mode >= MSGMODE_SONG_PLAYED && mode <= MSGMODE_SONG_PLAYED_ACT) ||
            mode == MSGMODE_OCARINA_CORRECT_PLAYBACK || mode == MSGMODE_SONG_PLAYBACK_SUCCESS;
+}
+
+#endif
+
+// TP's howl is a free action button; here the Howl skill's button opens the ocarina and the notes become howls.
+static bool TryHowl(PlayState* play, WolfBody* body, const WolfInput* in) {
+    if (!IsFreeToAct(body, in) || !WasWolfSkillPressed(play, WOLF_SKILL_HOWL)) {
+        return false;
+    }
+    SwitchModuleProc(&kHowlProc);
+    SetPoseTp(POSE_SIT, &kSittingAnm);
+    FaceYaw(gWolf.shapeYaw);
+    gWolf.speedF = 0.0f;
+    sHasOcarinaStarted = false;
+    sIsHowlNoteHeld = false;
+    sHasSongPlayed = false;
+    sHasOcarinaEnded = false;
+    sHasOcarinaFlag = true;
+#ifdef S2H_MOD
+    sElegyFrames = 0;
+#endif
+    FrameOcarinaCamera(play, body->player);
+    return true;
+}
+
+// KEEP4's turn-around frames a standing Link's chest; the sitting wolf, its head reaching toward the camera and
+// Midna on its back, is framed from further back and lower.
+static void FrameHowlingWolf(Camera* camera, Vec3f* eye, Vec3f* at, Vec3f* up) {
+    if (!sHasOcarinaFlag || camera == NULL || !IsOcarinaCamera(camera)) {
+        return;
+    }
+
+    Vec3f toEye;
+
+    Math_Vec3f_Diff(eye, at, &toEye);
+    Math_Vec3f_Scale(&toEye, HOWL_CAMERA_PULL_BACK);
+    Math_Vec3f_Sum(at, &toEye, eye);
+    at->y -= HOWL_CAMERA_DROP;
 }
 
 // procWolfHowlDemo's note loop: frames 38-56 repeat while a note is held, release skips to 56.
@@ -896,7 +1093,7 @@ static void FinishHowl(PlayState* play, WolfBody* body, const WolfInput* in) {
 static void UpdateHowl(PlayState* play, WolfBody* body, const WolfInput* in) {
     Player* player = body->player;
     if (!sHasOcarinaStarted) {
-        if (IsAnimDone()) {
+        if (IsAnimDone() && IsOcarinaCameraReady(play, player)) {
             StartOcarina(play, player);
             SetLoopPose(POSE_WAIT_SIT, SITTING_IDLE_ANM_SPEED, BASE_INTERP);
             sHasOcarinaStarted = true;
@@ -907,12 +1104,7 @@ static void UpdateHowl(PlayState* play, WolfBody* body, const WolfInput* in) {
         FinishHowl(play, body, in);
         return;
     }
-    if (play->msgCtx.ocarinaMode == OCARINA_MODE_02) {
-        StartWarpSong(play, player);
-        return;
-    }
-    if (play->msgCtx.ocarinaMode == OCARINA_MODE_04) {
-        EndOcarina(play, player);
+    if (HandleOcarinaMode(play, player)) {
         return;
     }
     if (IsPose(POSE_HOWL_SUCCESS)) {
@@ -937,13 +1129,19 @@ static Vec3f GetDigFront(WolfBody* body) {
     return front;
 }
 
+// MM's 0x300 is a visible scene-exit grotto: only its Song of Storms and bomb types are hidden.
 static bool IsHiddenGrotto(Actor* actor) {
+#ifdef S2H_MOD
+    u32 type = DOORANA_GET_TYPE(actor);
+    return actor->id == ACTOR_DOOR_ANA && (type == DOORANA_TYPE_HIDDEN_STORMS || type == DOORANA_TYPE_HIDDEN_BOMB);
+#else
     return actor->id == ACTOR_DOOR_ANA && (actor->params & GROTTO_HIDDEN_MASK) != 0;
+#endif
 }
 
 // The shovel mod's reach (shovel.c UncoverBuriedActors): soft soil within 100 of the dig, a hidden grotto within 120.
 static Actor* FindBuriedActor(PlayState* play, Vec3f* front, s16 id, f32 radius) {
-    for (Actor* actor = play->actorCtx.actorLists[ACTORCAT_ITEMACTION].head; actor != NULL; actor = actor->next) {
+    for (Actor* actor = WOLF_FIRST_ACTOR(play, ACTORCAT_ITEMACTION); actor != NULL; actor = actor->next) {
         bool isBuried = actor->update != NULL && actor->id == id && (id != ACTOR_DOOR_ANA || IsHiddenGrotto(actor));
         if (isBuried && Math_Vec3f_DistXYZ(front, &actor->world.pos) < radius) {
             return actor;
@@ -1021,7 +1219,7 @@ static GroundKind GetGroundKind(PlayState* play, Actor* actor) {
     if (actor->floorPoly == NULL) {
         return GROUND_SOIL;
     }
-    switch (SurfaceType_GetSfx(&play->colCtx, actor->floorPoly, actor->floorBgId)) {
+    switch (WOLF_FLOOR_MATERIAL(&play->colCtx, actor->floorPoly, actor->floorBgId)) {
         case SFX_SAND:
             return GROUND_SAND;
         case SFX_GRASS:
@@ -1031,6 +1229,9 @@ static GroundKind GetGroundKind(PlayState* play, Actor* actor) {
         case SFX_WATER_DEEP:
             return GROUND_WATER;
         case SFX_ICE:
+#ifdef S2H_MOD
+        case SFX_SNOW:
+#endif
             return GROUND_SNOW;
         default:
             return GROUND_SOIL;
@@ -1082,16 +1283,19 @@ static s16 RollTreasure(void) {
     return Rand_ZeroOne() < 0.6f ? ITEM00_BOMBS_A : ITEM00_NUTS;
 }
 
-// shovel.c's DropTreasure: the graveyard gives its heart piece to the first dig, other ground drops something 15%.
+// shovel.c's DropTreasure: OoT's graveyard gives its heart piece to the first dig (MM has no dug heart piece),
+// other ground drops something 15%.
 static void DropTreasure(PlayState* play) {
     Vec3f drop = sDigPoint;
     drop.y += DIG_TREASURE_HEIGHT;
+#ifndef S2H_MOD
     if (play->sceneNum == SCENE_GRAVEYARD && !Flags_GetItemGetInf(ITEMGETINF_1C)) {
         Item_DropCollectible(play, &drop, ((COLLECTFLAG_GRAVEDIGGING_HEART_PIECE & 0x3F) << 8) | ITEM00_HEART_PIECE);
         Flags_SetItemGetInf(ITEMGETINF_1C);
         PlaySfxAt(NA_SE_SY_CORRECT_CHIME, &drop);
         return;
     }
+#endif
     if (Rand_ZeroOne() * 100.0f > DIG_TREASURE_CHANCE) {
         return;
     }
@@ -1099,17 +1303,32 @@ static void DropTreasure(PlayState* play) {
     PlaySfxAt(NA_SE_SY_GET_ITEM, &drop);
 }
 
-static void WakeSoftSoil(ObjMakekinsuta* soil) {
+// MM's soft soil sends its Skulltula out once its switch is set, as long as the token is still there.
+static void WakeSoftSoil(PlayState* play, ObjMakekinsuta* soil) {
+#ifdef S2H_MOD
+    if (soil->unk144 < 0) {
+        return;
+    }
+    Flags_SetSwitch(play, OBJMAKEKINSUTA_GET_SWITCH_FLAG(&soil->actor));
+#else
     soil->unk_152 = 1;
+#endif
     PlaySfxAt(NA_SE_SY_PIECE_OF_HEART, &soil->actor.world.pos);
 }
 
 // What DoorAna_WaitClosed does when a bomb, hammer or the Song of Storms opens a hidden grotto.
 static void RevealGrotto(PlayState* play, DoorAna* grotto) {
+#ifdef S2H_MOD
+    if (DOORANA_GET_TYPE(&grotto->actor) == DOORANA_TYPE_HIDDEN_BOMB) {
+        Collider_DestroyCylinder(play, &grotto->bombCollider);
+    }
+    DOORANA_SET_TYPE(&grotto->actor, DOORANA_TYPE_VISIBLE);
+#else
     if ((grotto->actor.params & GROTTO_BOMBABLE) != 0) {
         Collider_DestroyCylinder(play, &grotto->collider);
     }
     grotto->actor.params &= ~GROTTO_HIDDEN_MASK;
+#endif
     grotto->actionFunc = DoorAna_WaitOpen;
     grotto->actor.flags &= ~ACTOR_FLAG_UPDATE_CULLING_DISABLED;
     PlaySfxAt(NA_SE_SY_CORRECT_CHIME, &gSfxDefaultPos);
@@ -1117,13 +1336,13 @@ static void RevealGrotto(PlayState* play, DoorAna* grotto) {
 
 // shovel.c's UncoverBuriedActors: every soft soil and hidden grotto in reach of the dig wakes, not only the one faced.
 static void UncoverBuriedActors(PlayState* play) {
-    for (Actor* actor = play->actorCtx.actorLists[ACTORCAT_ITEMACTION].head; actor != NULL; actor = actor->next) {
+    for (Actor* actor = WOLF_FIRST_ACTOR(play, ACTORCAT_ITEMACTION); actor != NULL; actor = actor->next) {
         if (actor->update == NULL) {
             continue;
         }
         f32 distance = Math_Vec3f_DistXYZ(&sDigPoint, &actor->world.pos);
         if (actor->id == ACTOR_OBJ_MAKEKINSUTA && distance < DIG_SOIL_RADIUS) {
-            WakeSoftSoil((ObjMakekinsuta*)actor);
+            WakeSoftSoil(play, (ObjMakekinsuta*)actor);
         } else if (IsHiddenGrotto(actor) && distance < DIG_GROTTO_RADIUS) {
             RevealGrotto(play, (DoorAna*)actor);
         }
@@ -1185,7 +1404,7 @@ static void UpdateDig(PlayState* play, WolfBody* body, const WolfInput* in) {
     }
 }
 
-static void ForgetSceneState(int16_t sceneNum) {
+static void ForgetSceneState(WOLF_SCENE_INIT_PARAMS) {
     sHasCrawlFlag = false;
     sIsInTunnel = false;
     sDigActor = NULL;

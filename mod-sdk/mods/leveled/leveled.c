@@ -275,6 +275,7 @@ static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sR
                                                   ARRAY_COUNT(sRequiredHooks) };
 
 static const SOHModApi* sApi;
+static bool sIsEnabled = true;
 static LeveledEnemy sEnemies[MAX_TRACKED_ENEMIES];
 static s32 sEnemyCount;
 static Actor* sUpdatingActor;
@@ -403,14 +404,14 @@ static u32 GetExperienceSpanOfLevel(u8 level) {
 }
 
 static s16 GetBonusHealth(u8 level) {
-    if (!CVarGetInteger(CVAR("LevelHearts"), 1)) {
+    if (!sIsEnabled || !CVarGetInteger(CVAR("LevelHearts"), 1)) {
         return 0;
     }
     return MIN((level + 1) / 8, 10) * HEART_HEALTH;
 }
 
 static s16 GetMagicUnits(u8 level) {
-    if (!CVarGetInteger(CVAR("LevelMagic"), 1)) {
+    if (!sIsEnabled || !CVarGetInteger(CVAR("LevelMagic"), 1)) {
         return MAGIC_NORMAL_METER;
     }
     return MIN(12 + (s16)(level / 2.8f) * 2, 72);
@@ -883,7 +884,7 @@ static void TrackEnemy(void* actorRef) {
     Actor* actor = actorRef;
     PlayState* play = gPlayState;
     EnemyRank rank;
-    if (play == NULL || sEnemyCount >= MAX_TRACKED_ENEMIES || !RankEnemy(play, actor, &rank)) {
+    if (!sIsEnabled || play == NULL || sEnemyCount >= MAX_TRACKED_ENEMIES || !RankEnemy(play, actor, &rank)) {
         return;
     }
     ApplyZoneLevel(play, &rank);
@@ -1358,7 +1359,7 @@ static void ForgetEnemy(void* actorRef) {
 }
 
 static void RewardToken(int16_t flagType, int16_t flag) {
-    if (flagType != FLAG_GS_TOKEN) {
+    if (!sIsEnabled || flagType != FLAG_GS_TOKEN) {
         return;
     }
     GainExperience(ComputeTokenExperience(gSaveContext.inventory.gsTokens));
@@ -1395,7 +1396,7 @@ static bool FindLinksAttackerPower(PlayState* play, u8* power) {
 // Health_ChangeBy runs this hook before its death check, so the corrected health decides whether Link dies.
 static void ScaleDamageTaken(int16_t healthChange) {
     PlayState* play = gPlayState;
-    if (healthChange >= 0 || play == NULL) {
+    if (!sIsEnabled || healthChange >= 0 || play == NULL) {
         return;
     }
     const s32 vanillaDamage = -healthChange;
@@ -1415,6 +1416,30 @@ static void ResetPopups(void) {
     memset(&sLinkDamagePopup, 0, sizeof(sLinkDamagePopup));
     memset(&sExperiencePopup, 0, sizeof(sExperiencePopup));
     memset(sLevelUpPopups, 0, sizeof(sLevelUpPopups));
+}
+
+// A scripted hit raised the enemy's health ahead of its update; vanilla subtracts the hit by itself.
+static void ReleaseEnemies(void) {
+    for (s32 i = 0; i < sEnemyCount; i++) {
+        LeveledEnemy* enemy = &sEnemies[i];
+        if (enemy->compensated) {
+            WriteEnemyHealth(enemy->actor, ReadEnemyHealth(enemy->actor) - enemy->compensation);
+        }
+    }
+    sEnemyCount = 0;
+    sUpdatingActor = NULL;
+}
+
+// Health and magic return to vanilla on the next interface update; EXP stays saved for re-enabling.
+static void ApplyEnabledSetting(void) {
+    sIsEnabled = CVarGetInteger(CVAR("Enabled"), 1);
+    if (sIsEnabled) {
+        return;
+    }
+    ReleaseEnemies();
+    ResetPopups();
+    sNextLevelTimer = 0;
+    sHasRecentAttacker = false;
 }
 
 static void LoadProgress(int32_t fileNum) {
@@ -1873,7 +1898,7 @@ static bool IsWorldHudVisible(PlayState* play) {
 
 static void DrawLeveledHud(PlayState* play) {
     const bool paused = play->pauseCtx.state != 0;
-    if (!paused && !IsWorldHudVisible(play)) {
+    if (!sIsEnabled || (!paused && !IsWorldHudVisible(play))) {
         return;
     }
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
@@ -1925,7 +1950,7 @@ static bool IsFileSelectFadingOut(const FileChooseContext* fileChoose) {
 static void DrawFileSelectLevels(void* gameState) {
     FileChooseContext* fileChoose = gameState;
     CachePendingSavedFile();
-    if (!CVarGetInteger(CVAR("HUD.FileSelectLevel"), 1) || IsFileSelectFadingOut(fileChoose)) {
+    if (!sIsEnabled || !CVarGetInteger(CVAR("HUD.FileSelectLevel"), 1) || IsFileSelectFadingOut(fileChoose)) {
         return;
     }
     Gfx_SetupDL_39Overlay(fileChoose->state.gfxCtx);
@@ -2006,6 +2031,14 @@ static void AddNumbersCombobox(uint8_t column, const char* label, const char* cv
     sApi->RegisterMenuWidget(&widget);
 }
 
+static void RegisterEnabledToggle(void) {
+    SOHModMenuWidget enabled = MakeWidget(0, SOH_MOD_MENU_CHECKBOX, "Leveled enabled", CVAR("Enabled"));
+    enabled.tooltip = "Off restores vanilla damage, hearts and magic. EXP is kept for when it is turned back on.";
+    enabled.defaultInt = 1;
+    enabled.onChange = ApplyEnabledSetting;
+    sApi->RegisterMenuWidget(&enabled);
+}
+
 static void RegisterHudMenu(void) {
     AddHeading(0, "Leveled HUD", DrawHudHeading);
     AddCheckbox(0, "EXP to next level", CVAR("HUD.NextLevel"), "Shows the EXP still needed after gaining EXP.");
@@ -2057,6 +2090,7 @@ static void RegisterMenu(void) {
         return;
     }
     sApi->RegisterMenuSidebar("Mods", "Leveled", "gMods.Menu.Page", 2);
+    RegisterEnabledToggle();
     RegisterHudMenu();
     RegisterBalanceMenu();
 }
@@ -2074,6 +2108,7 @@ SOH_MOD_EXPORT void ModInit(void) {
         fprintf(stderr, "[leveled] The host lacks the storage API; the mod stays off\n");
         return;
     }
+    sIsEnabled = CVarGetInteger(CVAR("Enabled"), 1);
     RegisterMenu();
     SOH_REGISTER_HOOK(sApi, OnLoadFile, LoadProgress);
     SOH_REGISTER_HOOK(sApi, OnActorInit, TrackEnemy);

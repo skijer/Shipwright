@@ -43,6 +43,7 @@
 static const uint16_t kCButtons[LAST_C_BUTTON + 1] = { 0, BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT };
 static const char* const kOffOn[] = { "Off", "On" };
 static const ALIGN_ASSET(2) char sIconTex[] = "__OTR__" ICON_RESOURCE;
+static const ALIGN_ASSET(2) char sNameTex[] = "__OTR__textures/rayman_form/gRaymanEmblemNameTex";
 
 static const SOHModApi* sApi;
 static bool sHasRandoFlags;
@@ -239,7 +240,7 @@ static void RegisterItem(void) {
         .poolModeValue = 1,
         .poolModeInvert = true,
     };
-    SOHCustomItemDefinition emblem = Z64Items_Define(RAYMAN_EMBLEM_ITEM_KEY, sIconTex, NULL);
+    SOHCustomItemDefinition emblem = Z64Items_Define(RAYMAN_EMBLEM_ITEM_KEY, sIconTex, sNameTex);
 
     emblem.displayName = "Rayman's Emblem";
     Z64Items_SetButtons(&emblem, SOH_CUSTOM_ITEM_C_BUTTON);

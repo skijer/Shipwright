@@ -4,11 +4,18 @@
 #define WOLF_SKILLS_H
 
 #include "wolf_internal.h"
-#include "soh/ModApi/ModMenu/ModUI.h"
 
 #define WOLF_MENU_SECTION "Mods"
 #define WOLF_MENU_SIDEBAR "Wolf Link"
 #define WOLF_MENU_PAGE_CVAR "gMods.Menu.Page"
+
+#ifdef S2H_MOD
+#define WOLF_DPAD_ITEMS_CVAR "gEnhancements.Dpad.DpadEquips"
+#define WOLF_FIRST_DPAD_SLOT 5
+#else
+#define WOLF_DPAD_ITEMS_CVAR "gEnhancements.DpadEquips"
+#define WOLF_FIRST_DPAD_SLOT 4
+#endif
 
 typedef enum {
     WOLF_MENU_RANDOMIZER,
@@ -22,6 +29,7 @@ typedef enum {
     WOLF_SKILL_DIG,
     WOLF_SKILL_HOWL,
     WOLF_SKILL_HANG_BITE,
+    WOLF_SKILL_MIDNA_CHARGE,
     WOLF_SKILL_COUNT,
 } WolfSkill;
 
@@ -39,8 +47,8 @@ typedef enum {
     WOLF_BUTTON_NONE = WOLF_BUTTON_COUNT,
 } WolfButton;
 
-// The item button slot (B, C-Left, C-Down, C-Right, D-Up, D-Down, D-Left, D-Right) a skill or the detransform sits
-// on, -1 for C-Up and L, and the icon the HUD draws there.
+// The ModApi item button a skill or the detransform sits on (B, the C buttons, then the D-pad from
+// WOLF_FIRST_DPAD_SLOT), -1 for C-Up and L, and the icon the HUD draws there.
 typedef struct {
     s8 slot;
     const char* icon;

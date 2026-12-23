@@ -43,7 +43,7 @@ static Actor* FindLockTarget(PlayState* play, WolfBody* body) {
     Vec3f* center = &body->actor->world.pos;
     f32 nearest = SQ(TpLength(gWolf.domeRadius));
     Actor* found = NULL;
-    for (Actor* enemy = play->actorCtx.actorLists[ACTORCAT_ENEMY].head; enemy != NULL; enemy = enemy->next) {
+    for (Actor* enemy = WOLF_FIRST_ACTOR(play, ACTORCAT_ENEMY); enemy != NULL; enemy = enemy->next) {
         bool isTargetable = (enemy->flags & ACTOR_FLAG_ATTENTION_ENABLED) && enemy->update != NULL;
         if (!isTargetable || IsLocked(enemy) || enemy->focus.pos.y < center->y - TpLength(LOCK_TARGET_MIN_EYE_DROP)) {
             continue;
@@ -221,7 +221,7 @@ static void StartLockAttack(PlayState* play, WolfBody* body) {
     gWolf.airborne = false;
     body->actor->velocity.y = TpSpeed(-gWolf.gravity * flight);
     body->actor->bgCheckFlags &= ~BG_ON_GROUND;
-    SetAttackCollider(play, body, LOCK_ATTACK_RADIUS, LOCK_ATTACK_HEIGHT, LOCK_ATTACK_RADIUS_OFFSET, true);
+    SetAttackCollider(play, body, LOCK_ATTACK_RADIUS, LOCK_ATTACK_HEIGHT, LOCK_ATTACK_RADIUS_OFFSET, WOLF_ATTACK_LEAP);
     PlayVoice("WL_V_ATTACK_THRUST");
 }
 

@@ -5,6 +5,7 @@
 #include "rayman_music.h"
 #include "rayman_powerups.h"
 #include "rayman_rocket_ride.h"
+#include "rayman_rom.h"
 #include "rayman_save_editor.h"
 #include "rayman_super_helicopter.h"
 
@@ -35,6 +36,7 @@ void RaymanMenu_Register(const SOHModApi* api) {
     RaymanPowerups_RegisterMenu(api);
     RaymanSaveEditor_RegisterMenu(api);
     AddHeading(api, RAYMAN_MENU_CONFIG, "rayman_form.heading.config", DrawConfigHeading);
+    RaymanRom_RegisterMenu(api);
     RaymanMusic_RegisterMenu(api);
     RaymanEnemyBase_RegisterMenu(api);
     AddHeading(api, RAYMAN_MENU_CONFIG, "rayman_form.heading.height_limits", DrawHeightLimitsHeading);

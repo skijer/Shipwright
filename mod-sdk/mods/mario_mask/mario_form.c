@@ -13,16 +13,16 @@ static void MuteLinkVoice(Actor* actor, int32_t kind, uint16_t* sfxId, bool* han
 }
 
 void MarioForm_Register(const SOHModApi* api) {
-    sApi = api;
-
     SOHFormDefinition form = { 0 };
 
+    sApi = api;
     form.structSize = sizeof(form);
     form.key = MARIO_FORM_KEY;
     form.label = "Mario";
     form.kind = SOH_FORM_KIND_TAKEOVER;
     form.item = MARIO_MASK_KEY;
     form.motionScale = 1.0f;
+    form.ocarinaInstrument = MARIO_OCARINA_INSTRUMENT;
     form.onEnter = MarioBody_Enter;
     form.onExit = MarioBody_Exit;
     form.update = MarioBody_Update;

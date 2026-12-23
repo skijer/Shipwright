@@ -29,6 +29,7 @@
 typedef enum ButtonUse {
     BUTTON_EMPTY,
     BUTTON_RAYMAN,
+    BUTTON_EMBLEM,
     BUTTON_ITEM,
     BUTTON_DISABLED,
     BUTTON_REFUSED,
@@ -77,7 +78,7 @@ static ButtonUse GetButtonUse(uint8_t button) {
         return BUTTON_EMPTY;
     }
     if (item == ITEM_CUSTOM) {
-        return RaymanEmblem_IsEmblemKey(sApi->GetEquippedCustomItem(button)) ? BUTTON_RAYMAN : BUTTON_REFUSED;
+        return RaymanEmblem_IsEmblemKey(sApi->GetEquippedCustomItem(button)) ? BUTTON_EMBLEM : BUTTON_REFUSED;
     }
     if (!IsLinkItem(item) || !IsRightAgeFor(item)) {
         return BUTTON_REFUSED;
@@ -85,9 +86,9 @@ static ButtonUse GetButtonUse(uint8_t button) {
     return (gSaveContext.buttonStatus[button] == BTN_DISABLED) ? BUTTON_DISABLED : BUTTON_ITEM;
 }
 
-// The game draws an item it disables itself (in a shop, underwater) dimmed, as for Link.
+// The game draws an item it disables itself (in a shop, underwater) dimmed, as for Link, and the emblem in full.
 static bool IsShownByGame(ButtonUse use) {
-    return use == BUTTON_ITEM || use == BUTTON_DISABLED;
+    return use == BUTTON_ITEM || use == BUTTON_DISABLED || use == BUTTON_EMBLEM;
 }
 
 bool RaymanItems_IsGameIconShown(uint8_t button) {
@@ -274,6 +275,7 @@ static void TryStartItem(PlayState* play, Player* player, const Input* pad, Inpu
                 return;
             case BUTTON_EMPTY:
             case BUTTON_RAYMAN:
+            case BUTTON_EMBLEM:
                 break;
             default:
                 assert(!"unknown button use");

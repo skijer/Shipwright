@@ -513,6 +513,8 @@
 // Custom actions (this fork) — Odyssey moveset driven by the OOT/SOH host.
 #define ACT_CAP_THROW 0x8000058A // (0x18A | ACT_FLAG_MOVING | ACT_FLAG_THROWING)        — object group
 #define ACT_ROLL 0x00808441 // (0x041 | ACT_FLAG_MOVING | ACT_FLAG_SHORT_HITBOX | ACT_FLAG_ATTACKING) — moving group
+#define ACT_SPIN_AIR 0x010008BF // (0x0BF | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION) — Galaxy's spin, airborne group
+#define ACT_SPIN_GROUND 0x0000058B // (0x18B | ACT_FLAG_MOVING) — object group
 #define ACT_CAP_BOUNCE \
     0x03000884 // (0x084 | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION | ACT_FLAG_CONTROL_JUMP_HEIGHT) — airborne
                // group

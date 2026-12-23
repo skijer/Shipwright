@@ -6,8 +6,10 @@
 #include "libsm64/decomp/include/mario_animation_ids.h"
 #include "libsm64/decomp/include/mario_geo_switch_case_ids.h"
 
-#define POSE(link, mario, playback) { #link, MARIO_ANIM_##mario, MARIO_POSE_##playback, MARIO_HAND_FISTS, 0, 0 }
-#define POSE_OPEN(link, mario, playback) { #link, MARIO_ANIM_##mario, MARIO_POSE_##playback, MARIO_HAND_OPEN, 0, 0 }
+#define POSE(link, mario, playback) \
+    { #link, MARIO_ANIM_##mario, MARIO_POSE_##playback, MARIO_HAND_FISTS, 0, 0 }
+#define POSE_OPEN(link, mario, playback) \
+    { #link, MARIO_ANIM_##mario, MARIO_POSE_##playback, MARIO_HAND_OPEN, 0, 0 }
 #define POSE_RANGE(link, mario, playback, first, last) \
     { #link, MARIO_ANIM_##mario, MARIO_POSE_##playback, MARIO_HAND_OPEN, first, last }
 
@@ -131,6 +133,8 @@ static const MarioPose kPoses[] = {
     POSE(link_normal_back_down_wake, STAND_UP_FROM_LAVA_BOOST, FOLLOW_LINK),
     POSE(link_normal_ice_down, BACKWARD_KB, FOLLOW_LINK),
     POSE(link_normal_electric_shock, SHOCKED, LOOP),
+    POSE(link_normal_re_dead_attack, BEING_GRABBED, LOOP),
+    POSE(link_normal_re_dead_attack_wait, BEING_GRABBED, LOOP),
     POSE(link_normal_electric_shock_end, STAND_UP_FROM_LAVA_BOOST, FOLLOW_LINK),
     POSE(clink_demo_futtobi, BACKWARD_KB, FOLLOW_LINK),
     POSE(alink_fukitobu, BACKWARD_KB, FOLLOW_LINK),

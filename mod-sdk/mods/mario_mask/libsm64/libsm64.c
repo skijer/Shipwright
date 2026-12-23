@@ -9,6 +9,7 @@
 
 #include "decomp/audio/external.h"
 #include "decomp/include/PR/os_cont.h"
+#include "decomp/include/object_fields.h"
 #include "decomp/engine/math_util.h"
 #include "decomp/include/sm64.h"
 #include "decomp/include/mario_geo_switch_case_ids.h" // MARIO_HAS_*_CAP_* (puppet cap state)
@@ -48,6 +49,8 @@ static bool s_init_one_mario = false;
 struct MarioInstance {
     struct GlobalState* globalState;
     float handTransform[4][4];
+    float headTransform[4][4];
+    float torsoTransform[4][4];
 };
 struct ObjPool s_mario_instance_pool = { 0, 0 };
 
@@ -61,6 +64,8 @@ static void render_mario(struct MarioInstance* instance, struct SM64MarioGeometr
     gfx_adapter_bind_output_buffers(outBuffers);
     geo_process_root_hack_single_node(s_mario_graph_node);
     memcpy(instance->handTransform, gMarioHandTransform, sizeof(instance->handTransform));
+    memcpy(instance->headTransform, gMarioHeadTransform, sizeof(instance->headTransform));
+    memcpy(instance->torsoTransform, gMarioTorsoTransform, sizeof(instance->torsoTransform));
 }
 
 static void update_button(bool on, u16 button) {
@@ -374,6 +379,34 @@ SM64_LIB_FN void sm64_mario_get_hand_transform(int32_t marioId, float outTransfo
     memcpy(outTransform, instance->handTransform, sizeof(instance->handTransform));
 }
 
+SM64_LIB_FN void sm64_mario_get_head_transform(int32_t marioId, float outTransform[4][4]) {
+    struct MarioInstance* instance = find_instance(marioId);
+
+    if (instance == NULL) {
+        return;
+    }
+    memcpy(outTransform, instance->headTransform, sizeof(instance->headTransform));
+}
+
+SM64_LIB_FN void sm64_mario_get_shown_angles(int32_t marioId, int16_t outAngles[3]) {
+    struct MarioInstance* instance = find_instance(marioId);
+
+    if (instance == NULL) {
+        return;
+    }
+    global_state_bind(instance->globalState);
+    memcpy(outAngles, gMarioState->marioObj->header.gfx.angle, 3 * sizeof(int16_t));
+}
+
+SM64_LIB_FN void sm64_mario_get_torso_transform(int32_t marioId, float outTransform[4][4]) {
+    struct MarioInstance* instance = find_instance(marioId);
+
+    if (instance == NULL) {
+        return;
+    }
+    memcpy(outTransform, instance->torsoTransform, sizeof(instance->torsoTransform));
+}
+
 SM64_LIB_FN void sm64_mario_delete(int32_t marioId) {
     if (marioId >= s_mario_instance_pool.size || s_mario_instance_pool.objects[marioId] == NULL) {
         DEBUG_PRINT("Tried to delete non-existant Mario with ID: %u", marioId);
@@ -657,6 +690,46 @@ SM64_LIB_FN void sm64_mario_take_damage(int32_t marioId, uint32_t damage, uint32
     fake_damage_knock_back(gMarioState, damage, subtype, x, y, z);
 }
 
+SM64_LIB_FN void sm64_mario_catch_fire(int32_t marioId) {
+    if (marioId >= s_mario_instance_pool.size || s_mario_instance_pool.objects[marioId] == NULL) {
+        DEBUG_PRINT("Tried to use non-existant Mario with ID: %d", marioId);
+        return;
+    }
+
+    struct GlobalState* globalState = ((struct MarioInstance*)s_mario_instance_pool.objects[marioId])->globalState;
+    global_state_bind(globalState);
+
+    gMarioState->marioObj->oMarioBurnTimer = 0;
+    set_mario_action(gMarioState, ACT_BURNING_JUMP, 1);
+}
+
+SM64_LIB_FN int32_t sm64_mario_take_hurt_counter(int32_t marioId) {
+    if (marioId >= s_mario_instance_pool.size || s_mario_instance_pool.objects[marioId] == NULL) {
+        DEBUG_PRINT("Tried to use non-existant Mario with ID: %d", marioId);
+        return 0;
+    }
+
+    struct GlobalState* globalState = ((struct MarioInstance*)s_mario_instance_pool.objects[marioId])->globalState;
+    global_state_bind(globalState);
+
+    const int32_t hurtCounter = gMarioState->hurtCounter;
+
+    gMarioState->hurtCounter = 0;
+    return hurtCounter;
+}
+
+SM64_LIB_FN uint32_t sm64_get_mario_action(int32_t marioId) {
+    if (marioId >= s_mario_instance_pool.size || s_mario_instance_pool.objects[marioId] == NULL) {
+        DEBUG_PRINT("Tried to use non-existant Mario with ID: %d", marioId);
+        return 0;
+    }
+
+    struct GlobalState* globalState = ((struct MarioInstance*)s_mario_instance_pool.objects[marioId])->globalState;
+    global_state_bind(globalState);
+
+    return gMarioState->action;
+}
+
 SM64_LIB_FN void sm64_mario_heal(int32_t marioId, uint8_t healCounter) {
     if (marioId >= s_mario_instance_pool.size || s_mario_instance_pool.objects[marioId] == NULL) {
         DEBUG_PRINT("Tried to use non-existant Mario with ID: %d", marioId);
@@ -745,6 +818,17 @@ SM64_LIB_FN void sm64_mario_interact_cap(int32_t marioId, uint32_t capFlag, uint
     }
 }
 
+SM64_LIB_FN void sm64_mario_end_cap(int32_t marioId) {
+    struct MarioInstance* instance = find_instance(marioId);
+
+    if (instance == NULL) {
+        return;
+    }
+    global_state_bind(instance->globalState);
+    if (gMarioState->capTimer > 1) {
+        gMarioState->capTimer = 1;
+    }
+}
 SM64_LIB_FN void sm64_mario_extend_cap(int32_t marioId, uint16_t capTime) {
     if (marioId >= s_mario_instance_pool.size || s_mario_instance_pool.objects[marioId] == NULL) {
         DEBUG_PRINT("Tried to use non-existant Mario with ID: %d", marioId);
@@ -854,6 +938,15 @@ SM64_LIB_FN void sm64_play_sound(int32_t soundBits, float* pos) {
 
 SM64_LIB_FN void sm64_play_sound_global(int32_t soundBits) {
     play_sound(soundBits, gGlobalSoundSource);
+}
+
+SM64_LIB_FN void sm64_set_shell_music(bool isPlaying) {
+    // Not play_shell_music: here shim.h gives that name an empty body.
+    if (isPlaying) {
+        play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP | SEQ_VARIATION), 0);
+    } else {
+        stop_background_music(SEQ_EVENT_POWERUP | SEQ_VARIATION);
+    }
 }
 
 SM64_LIB_FN void sm64_set_sound_volume(float vol) {

@@ -24,6 +24,10 @@ Gfx* geo_mario_rotate_wing_cap_wings(s32 callContext, struct GraphNode* node, UN
 Gfx* geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode* b, Mat4* mtx);
 // The right hand's transform from the last geo render.
 extern Mat4 gMarioHandTransform;
+extern Mat4 gMarioHeadTransform;
+extern Mat4 gMarioTorsoTransform;
+// Set where the next animated part traversed is his torso.
+extern u8 gIsTorsoNext;
 Gfx* geo_render_mirror_mario(s32 callContext, struct GraphNode* node, UNUSED Mat4* c);
 Gfx* geo_mirror_mario_backface_culling(s32 callContext, struct GraphNode* node, UNUSED Mat4* c);
 

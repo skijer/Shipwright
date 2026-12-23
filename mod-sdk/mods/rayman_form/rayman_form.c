@@ -13,6 +13,7 @@
 #include "rayman_hurt.h"
 #include "rayman_item_get.h"
 #include "rayman_items.h"
+#include "rayman_life.h"
 #include "rayman_lift.h"
 #include "rayman_link_hands.h"
 #include "rayman_mask.h"
@@ -132,6 +133,7 @@ SOH_MOD_EXPORT void ModInit(void) {
     RaymanBody_Register(sApi);
     RaymanHurt_Register(sApi);
     RaymanFist_Register(sApi);
+    RaymanLife_Register(sApi);
     RaymanPowerups_Register(sApi);
     RaymanFistTier_Register(sApi);
     RaymanSuperHelicopter_Register(sApi);

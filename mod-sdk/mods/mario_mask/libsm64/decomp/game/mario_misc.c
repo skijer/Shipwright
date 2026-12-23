@@ -399,6 +399,7 @@ Gfx* geo_mario_tilt_torso(s32 callContext, struct GraphNode* node, UNUSED Mat4* 
         rotNode->rotation[0] = bodyState->torsoAngle[1];
         rotNode->rotation[1] = bodyState->torsoAngle[2];
         rotNode->rotation[2] = bodyState->torsoAngle[0];
+        gIsTorsoNext = TRUE;
     }
     return NULL;
 }
@@ -406,13 +407,20 @@ Gfx* geo_mario_tilt_torso(s32 callContext, struct GraphNode* node, UNUSED Mat4* 
 /**
  * Makes Mario's head rotate with the camera angle when in C-up mode
  */
-Gfx* geo_mario_head_rotation(s32 callContext, struct GraphNode* node, UNUSED Mat4* c) {
+Mat4 gMarioHeadTransform;
+Mat4 gMarioTorsoTransform;
+u8 gIsTorsoNext;
+
+Gfx* geo_mario_head_rotation(s32 callContext, struct GraphNode* node, Mat4* c) {
     struct GraphNodeGenerated* asGenerated = (struct GraphNodeGenerated*)node;
     struct MarioBodyState* bodyState = &gBodyStates[asGenerated->parameter];
     // s32 action = bodyState->action;
 
     if (callContext == GEO_CONTEXT_RENDER) {
         struct GraphNodeRotation* rotNode = (struct GraphNodeRotation*)node->next;
+
+        // libsm64 renders without a camera, so this is the head joint's world transform.
+        mtxf_copy(gMarioHeadTransform, *c);
         //  struct Camera *camera = gCurGraphNodeCamera->config.camera;
 
         //  if (camera->mode == CAMERA_MODE_C_UP) {

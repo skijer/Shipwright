@@ -95,7 +95,7 @@ static void DrawSkillRow(WolfSkill skill, bool isSaveLoaded) {
 static void DrawNotes(bool isSaveLoaded) {
     if (!isSaveLoaded) {
         ModUI_TextWrapped("No save loaded: load a file to edit the wolf.");
-    } else if (IS_RANDO) {
+    } else if (WOLF_IS_RANDO) {
         ModUI_TextWrapped("Randomizer file: ticked means received. Changing them here is a cheat, as in SoH's save "
                           "editor.");
     }

@@ -19,4 +19,10 @@ float MarioSurfaces_GetWaterLevel(PlayState* play, float x, float z);
 
 #define MARIO_NO_WATER (-11000.0f)
 
+typedef enum MarioFloor { MARIO_FLOOR_PLAIN, MARIO_FLOOR_ICE } MarioFloor;
+
+// A one-sided round floor only Mario stands on; he rises through it from below. Delete it with
+// sm64_surface_object_delete.
+uint32_t MarioSurfaces_CreateDisc(Vec3f center, float radius, MarioFloor floor);
+
 #endif

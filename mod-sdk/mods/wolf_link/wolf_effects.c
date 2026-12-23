@@ -1,5 +1,9 @@
 #include "wolf_effects.h"
+#ifdef S2H_MOD
+#include "overlays/effects/ovl_Effect_Ss_Hitmark/z_eff_ss_hitmark.h"
+#else
 #include "overlays/effects/ovl_Effect_Ss_HitMark/z_eff_ss_hitmark.h"
+#endif
 
 #define SFX_SAND 1
 #define SFX_WATER_SHALLOW 4
@@ -7,6 +11,8 @@
 #define SFX_TALL_GRASS 6
 #define SFX_GRASS 8
 #define SFX_ICE 12
+#define SFX_SNOW 14
+#define DUST_DRAW_UNLIT_UNFOGGED 2
 
 typedef enum {
     FLOOR_DIRT,
@@ -32,7 +38,7 @@ static const DustColor kDustColors[] = {
 
 static const EffectBlureInit2 kTrailInit = {
     0, 8, 0, { 210, 230, 255, 200 }, { 210, 230, 255, 40 }, { 210, 230, 255, 0 }, { 210, 230, 255, 0 }, 4,
-    0, 2, 0, { 255, 255, 255, 255 }, { 255, 255, 255, 64 }, TRAIL_TYPE_REST,
+    0, 2, 0, { 255, 255, 255, 255 }, { 255, 255, 255, 64 },
 };
 
 static s32 sTrailIndex = -1;
@@ -45,7 +51,7 @@ static FloorKind GetFloorKind(PlayState* play, Actor* actor) {
     if (actor->floorPoly == NULL) {
         return FLOOR_DIRT;
     }
-    switch (SurfaceType_GetSfx(&play->colCtx, actor->floorPoly, actor->floorBgId)) {
+    switch (WOLF_FLOOR_MATERIAL(&play->colCtx, actor->floorPoly, actor->floorBgId)) {
         case SFX_SAND:
             return FLOOR_SAND;
         case SFX_GRASS:
@@ -55,6 +61,7 @@ static FloorKind GetFloorKind(PlayState* play, Actor* actor) {
         case SFX_WATER_DEEP:
             return FLOOR_WATER;
         case SFX_ICE:
+        case SFX_SNOW:
             return FLOOR_SNOW;
         default:
             return FLOOR_DIRT;
@@ -88,7 +95,8 @@ void WolfEffects_SpawnFoot(PlayState* play, Actor* actor, const Vec3f* pos, Wolf
     s16 dustScale = (s16)((effect == WOLF_FOOT_SLIP ? 50 : 120) * size);
     s16 dustGrowth = effect == WOLF_FOOT_SLIP ? 30 : 15;
     s16 life = effect == WOLF_FOOT_SLIP ? 10 : 20;
-    func_8002843C(play, &at, &velocity, &accel, &color.prim, &color.env, dustScale, dustGrowth, life);
+    EffectSsDust_Spawn(play, DUST_DRAW_UNLIT_UNFOGGED, &at, &velocity, &accel, &color.prim, &color.env, dustScale,
+                       dustGrowth, life, 0);
 }
 
 // TP's hit mark 3 (HITCR): a larger star with a burst behind it.

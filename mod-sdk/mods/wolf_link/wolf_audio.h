@@ -6,8 +6,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include "z64.h"
-#include "macros.h"
+#include "wolf_host.h"
 #include "extract/wolf_blob_layout.h"
 
 #define WOLF_AUDIO_RATE 32000.0f

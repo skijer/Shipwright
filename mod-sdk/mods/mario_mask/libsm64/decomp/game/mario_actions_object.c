@@ -479,6 +479,24 @@ s32 act_cap_throw(struct MarioState* m) {
     return FALSE;
 }
 
+// The same spin on the ground (custom).
+s32 act_spin_ground(struct MarioState* m) {
+    s32 isDone = mario_spin_tick(m);
+
+    if (m->input & INPUT_OFF_FLOOR) {
+        return set_mario_action(m, ACT_FREEFALL, 0);
+    }
+    mario_set_forward_vel(m, m->forwardVel * 0.92f);
+    if (perform_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
+        return set_mario_action(m, ACT_FREEFALL, 0);
+    }
+    m->marioObj->header.gfx.angle[1] += m->twirlYaw;
+    if (isDone) {
+        set_mario_action(m, (m->input & INPUT_NONZERO_ANALOG) ? ACT_WALKING : ACT_IDLE, 0);
+    }
+    return FALSE;
+}
+
 s32 mario_execute_object_action(struct MarioState* m) {
     s32 cancel;
 
@@ -498,6 +516,7 @@ s32 mario_execute_object_action(struct MarioState* m) {
         case ACT_STOMACH_SLIDE_STOP: cancel = act_stomach_slide_stop(m); break;
         case ACT_PLACING_DOWN:       cancel = act_placing_down(m);       break;
         case ACT_THROWING:           cancel = act_throwing(m);           break;
+        case ACT_SPIN_GROUND:        cancel = act_spin_ground(m);        break;
         case ACT_CAP_THROW:          cancel = act_cap_throw(m);          break;
         case ACT_HEAVY_THROW:        cancel = act_heavy_throw(m);        break;
         case ACT_PICKING_UP_BOWSER:  cancel = act_picking_up_bowser(m);  break;

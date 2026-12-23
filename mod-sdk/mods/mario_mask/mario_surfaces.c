@@ -2,6 +2,7 @@
 
 #include <stdlib.h>
 
+#include "libsm64/decomp/include/surface_terrains.h"
 #include "libsm64/libsm64.h"
 #include "mario_world.h"
 
@@ -239,4 +240,28 @@ float MarioSurfaces_GetWaterLevel(PlayState* play, float x, float z) {
         return surface;
     }
     return MARIO_NO_WATER;
+}
+
+uint32_t MarioSurfaces_CreateDisc(Vec3f center, float radius, MarioFloor floor) {
+    struct SM64Surface surfaces[PRISM_SIDES] = { 0 };
+    struct SM64SurfaceObject object = { 0 };
+
+    for (int32_t side = 0; side < PRISM_SIDES; side++) {
+        const float* from = kPrismDirections[side];
+        const float* to = kPrismDirections[(side + 1) % PRISM_SIDES];
+
+        // Turned this way round the floor faces up.
+        SetCorner(&surfaces[side], 1, to[0] * radius, 0.0f, to[1] * radius);
+        SetCorner(&surfaces[side], 2, from[0] * radius, 0.0f, from[1] * radius);
+        if (floor == MARIO_FLOOR_ICE) {
+            surfaces[side].type = SURFACE_HARD;
+            surfaces[side].terrain = TERRAIN_SNOW;
+        }
+    }
+    object.transform.position[0] = center.x * MARIO_WORLD_SCALE;
+    object.transform.position[1] = center.y * MARIO_WORLD_SCALE;
+    object.transform.position[2] = center.z * MARIO_WORLD_SCALE;
+    object.surfaceCount = PRISM_SIDES;
+    object.surfaces = surfaces;
+    return sm64_surface_object_create(&object);
 }

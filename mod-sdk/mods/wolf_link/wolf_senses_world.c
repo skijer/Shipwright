@@ -1,14 +1,16 @@
 // What the senses show in the world: dig spots (d_a_obj_digplace), the Poe's scent trail (d_a_kytag03 and
-// dKyr_odour_*) and Poes that cannot hide.
+// dKyr_odour_*) and Poes that cannot hide. The trail follows the Haunted Wasteland's Poe, which only OoT has.
 #include "wolf_senses_internal.h"
+#include "wolf_poe.h"
 #include "overlays/actors/ovl_Door_Ana/z_door_ana.h"
 #include "overlays/actors/ovl_Obj_Makekinsuta/z_obj_makekinsuta.h"
-#include "overlays/actors/ovl_En_Po_Desert/z_en_po_desert.h"
-#include "overlays/actors/ovl_En_Po_Field/z_en_po_field.h"
 #include "overlays/actors/ovl_En_Po_Sisters/z_en_po_sisters.h"
 #include "overlays/actors/ovl_En_Poh/z_en_poh.h"
+#ifndef S2H_MOD
+#include "overlays/actors/ovl_En_Po_Desert/z_en_po_desert.h"
+#include "overlays/actors/ovl_En_Po_Field/z_en_po_field.h"
+#endif
 
-#define GROTTO_HIDDEN_MASK 0x300
 #define DIG_SPOT_RANGE 1000.0f
 // Both dig spot emitters sit 20 under the spot (their BEM1 translation); neither tests depth.
 #define DIG_EMITTER_DROP 20.0f
@@ -54,6 +56,9 @@
 #define BINANG_TO_RADIANS (M_PI / 32768.0f)
 
 #define FORCED_POES_MAX 8
+#define POE_HOLD_TIMER 2
+#define SISTER_FIGHT_FLAG 4
+#define SISTER_TARGET_GRACE 20
 
 typedef enum {
     SCENT_FREE,
@@ -132,11 +137,18 @@ static f32 RandomCentered(f32 range) {
     return Rand_CenteredFloat(2.0f * range);
 }
 
+#ifdef S2H_MOD
+// ObjMakekinsuta_Init marks soil whose Skulltula's token is already taken with -1.
+static bool IsUncollectedSoil(Actor* actor) {
+    return ((ObjMakekinsuta*)actor)->unk144 >= 0;
+}
+#else
 static bool IsUncollectedSoil(Actor* actor) {
     ObjMakekinsuta* soil = (ObjMakekinsuta*)actor;
     s32 flag = (actor->params & 0x1F00) >> 8;
     return soil->unk_152 == 0 && !(GET_GS_FLAGS(flag) & (actor->params & 0xFF));
 }
+#endif
 
 // The spots the wolf's dig opens: hidden grottos and unwoken gold skulltula soil.
 static bool IsDigSpot(Actor* actor) {
@@ -145,7 +157,7 @@ static bool IsDigSpot(Actor* actor) {
     }
     switch (actor->id) {
         case ACTOR_DOOR_ANA:
-            return (actor->params & GROTTO_HIDDEN_MASK) != 0;
+            return WOLF_IS_HIDDEN_GROTTO(actor);
         case ACTOR_OBJ_MAKEKINSUTA:
             return IsUncollectedSoil(actor);
         default:
@@ -201,7 +213,7 @@ static void EmitDigSpots(PlayState* play) {
     if (player == NULL || !gIsWolf) {
         return;
     }
-    for (Actor* actor = play->actorCtx.actorLists[ACTORCAT_ITEMACTION].head; actor != NULL; actor = actor->next) {
+    for (Actor* actor = WOLF_FIRST_ACTOR(play, ACTORCAT_ITEMACTION); actor != NULL; actor = actor->next) {
         bool isNear = GetDistance(&player->actor.world.pos, &actor->world.pos) < TpLength(DIG_SPOT_RANGE);
         if (!isNear || !IsDigSpot(actor)) {
             continue;
@@ -229,6 +241,11 @@ static void StepDigParticles(void) {
     }
 }
 
+#ifdef S2H_MOD
+static bool BuildPoeScentPath(PlayState* play, ScentPath* path) {
+    return false;
+}
+#else
 // The scent's way: from the Poe, through the point it flies to, along the rest of its path.
 static bool BuildPoeScentPath(PlayState* play, ScentPath* path) {
     Actor* actor = play->actorCtx.actorLists[ACTORCAT_BG].head;
@@ -249,6 +266,7 @@ static bool BuildPoeScentPath(PlayState* play, ScentPath* path) {
     }
     return true;
 }
+#endif
 
 static Vec3f LerpPoint(const Vec3f* a, const Vec3f* b, f32 t) {
     Vec3f out = { a->x + (b->x - a->x) * t, a->y + (b->y - a->y) * t, a->z + (b->z - a->z) * t };
@@ -395,19 +413,6 @@ static void StepScent(PlayState* play) {
     }
 }
 
-static u8* GetPoeAlpha(Actor* actor) {
-    switch (actor->id) {
-        case ACTOR_EN_POH:
-            return &((EnPoh*)actor)->lightColor.a;
-        case ACTOR_EN_PO_FIELD:
-            return &((EnPoField*)actor)->lightColor.a;
-        case ACTOR_EN_PO_SISTERS:
-            return &((EnPoSisters*)actor)->unk_22E.a;
-        default:
-            return NULL;
-    }
-}
-
 // A Poe that is alive, spawned (a waiting field Poe has no size) and faded out of sight.
 static bool IsHidingPoe(Actor* actor) {
     u8* alpha = GetPoeAlpha(actor);
@@ -436,30 +441,117 @@ static void ForcePoeTarget(Actor* actor) {
     }
 }
 
-// The user's rule on top of TP's: while the senses are open no Poe hides, so a hidden one stays targetable.
-static void KeepPoesInSight(PlayState* play) {
-    if (!AreWolfSensesOpen()) {
-        return;
+// The user's rules on top of TP's: no Poe hides from open senses, nor from the wolf targeting it or hanging from it,
+// so a hidden one stays targetable and bitable.
+static bool IsPoeHeldInSight(PlayState* play, Actor* actor) {
+    if (AreWolfSensesOpen()) {
+        return true;
     }
-    for (Actor* actor = play->actorCtx.actorLists[ACTORCAT_ENEMY].head; actor != NULL; actor = actor->next) {
-        if (IsHidingPoe(actor)) {
-            ForcePoeTarget(actor);
-        }
-    }
+    return gIsWolf && (actor == GET_PLAYER(play)->focusActor || actor == GetWolfHungEnemy());
 }
 
-void ReleaseWolfSensesWorld(PlayState* play) {
+static void ReleaseLostPoes(PlayState* play) {
     for (s32 i = 0; i < FORCED_POES_MAX; i++) {
         Actor* actor = sForcedPoes[i];
+        if (actor == NULL) {
+            continue;
+        }
+        if (!IsLiveActor(play, actor)) {
+            sForcedPoes[i] = NULL;
+            continue;
+        }
+        if (IsPoeHeldInSight(play, actor)) {
+            continue;
+        }
         sForcedPoes[i] = NULL;
-        if (actor != NULL && IsLiveActor(play, actor) && IsHidingPoe(actor)) {
+        if (IsHidingPoe(actor)) {
             actor->flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
         }
     }
 }
 
-static void RevealPoe(Actor* actor, PlayState* play, bool* shouldDraw) {
-    if (!AreWolfSensesOpen() || !IsHidingPoe(actor)) {
+#ifdef S2H_MOD
+// EnPoSisters_CheckZTarget runs only under POE_SISTERS_FLAG_CHECK_Z_TARGET; Meg's clones are left be.
+static void StopSisterHiding(EnPoSisters* sister) {
+    if (!(sister->poSisterFlags & SISTER_FIGHT_FLAG) || sister->megCloneId != POE_SISTERS_MEG_REAL) {
+        return;
+    }
+    if (sister->color.a == 255) {
+        sister->zTargetTimer = SISTER_TARGET_GRACE;
+    } else if (sister->color.a == 0) {
+        sister->invisibleTimer = 0;
+    }
+}
+
+// MM's EnPoh hides as OoT's does, its timers under their decomp names: unk_197 alpha, unk_190 the visibility timer,
+// unk_18C the lock-on count.
+static void StopPoeHiding(Actor* actor) {
+    if (actor->id == ACTOR_EN_POH) {
+        EnPoh* poe = (EnPoh*)actor;
+        if (poe->unk_197 == 255) {
+            poe->unk_18C = 0;
+            poe->unk_190 = MAX(poe->unk_190, POE_HOLD_TIMER);
+        } else if (poe->unk_197 == 0) {
+            poe->unk_190 = 0;
+        }
+    } else if (actor->id == ACTOR_EN_PO_SISTERS) {
+        StopSisterHiding((EnPoSisters*)actor);
+    }
+}
+#else
+// A sister's hide timers only run while her fight flag (bit 2) is up; Meg's clone dance reuses them, so it is left be.
+static void StopSisterHiding(EnPoSisters* sister) {
+    if (!(sister->unk_199 & SISTER_FIGHT_FLAG) || sister->unk_195 != 0) {
+        return;
+    }
+    if (sister->unk_22E.a == 255) {
+        sister->unk_197 = SISTER_TARGET_GRACE;
+    } else if (sister->unk_22E.a == 0) {
+        sister->unk_19C = 0;
+    }
+}
+
+// OoT's Poes hide on timers, EnPoh and the Sisters also once targeted for 20 frames: a held Poe's countdowns never
+// run out, and one already gone comes back.
+static void StopPoeHiding(Actor* actor) {
+    if (actor->id == ACTOR_EN_POH) {
+        EnPoh* poe = (EnPoh*)actor;
+        if (poe->lightColor.a == 255) {
+            poe->unk_194 = 0;
+            poe->visibilityTimer = MAX(poe->visibilityTimer, POE_HOLD_TIMER);
+        } else if (poe->lightColor.a == 0) {
+            poe->visibilityTimer = 0;
+        }
+    } else if (actor->id == ACTOR_EN_PO_FIELD) {
+        EnPoField* poe = (EnPoField*)actor;
+        if (poe->lightColor.a == 255) {
+            poe->actionTimer = MAX(poe->actionTimer, POE_HOLD_TIMER);
+        }
+    } else if (actor->id == ACTOR_EN_PO_SISTERS) {
+        StopSisterHiding((EnPoSisters*)actor);
+    }
+}
+#endif
+
+static void KeepPoesInSight(PlayState* play) {
+    for (Actor* actor = WOLF_FIRST_ACTOR(play, ACTORCAT_ENEMY); actor != NULL; actor = actor->next) {
+        if (GetPoeAlpha(actor) == NULL || actor->colChkInfo.health == 0 || !IsPoeHeldInSight(play, actor)) {
+            continue;
+        }
+        StopPoeHiding(actor);
+        if (IsHidingPoe(actor)) {
+            ForcePoeTarget(actor);
+        }
+    }
+    ReleaseLostPoes(play);
+}
+
+void ReleaseWolfSensesWorld(PlayState* play) {
+    ReleaseLostPoes(play);
+}
+
+static void RevealPoe(Actor* actor, PlayState* play) {
+    if (!IsHidingPoe(actor) || !IsPoeHeldInSight(play, actor)) {
         return;
     }
     u8* alpha = GetPoeAlpha(actor);
@@ -467,6 +559,12 @@ static void RevealPoe(Actor* actor, PlayState* play, bool* shouldDraw) {
     sRevealedAlpha = *alpha;
     *alpha = 255;
 }
+
+#ifndef S2H_MOD
+static void RevealPoeBeforeDraw(Actor* actor, PlayState* play, bool* shouldDraw) {
+    RevealPoe(actor, play);
+}
+#endif
 
 static void HidePoeAgain(Actor* actor, PlayState* play) {
     if (sRevealedPoe != actor) {
@@ -491,7 +589,7 @@ typedef struct {
 
 static Billboard GetBillboard(PlayState* play) {
     Vec3f forward;
-    Math_Vec3f_Diff(&play->view.lookAt, &play->view.eye, &forward);
+    Math_Vec3f_Diff(&WOLF_VIEW_AT(play->view), &play->view.eye, &forward);
     Billboard out;
     Math3D_Vec3f_Cross(&forward, &play->view.up, &out.right);
     Math3D_Vec3f_Cross(&out.right, &forward, &out.up);
@@ -676,6 +774,10 @@ void ForgetWolfSensesWorld(void) {
 
 void InitWolfSensesWorld(void) {
     ForgetWolfSensesWorld();
-    SOH_REGISTER_HOOK(gApi, OnActorDraw, RevealPoe);
+#ifdef S2H_MOD
+    SOH_REGISTER_HOOK(gApi, OnActorDrawBegin, RevealPoe);
+#else
+    SOH_REGISTER_HOOK(gApi, OnActorDraw, RevealPoeBeforeDraw);
+#endif
     SOH_REGISTER_HOOK(gApi, OnActorDrawEnd, HidePoeAgain);
 }

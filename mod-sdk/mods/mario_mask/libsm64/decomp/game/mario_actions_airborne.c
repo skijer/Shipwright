@@ -2067,6 +2067,32 @@ s32 act_cap_bounce(struct MarioState* m) {
     return FALSE;
 }
 
+// Galaxy's spin in the air (custom): he keeps his jump while he turns.
+s32 act_spin_air(struct MarioState* m) {
+    s32 isDone = mario_spin_tick(m);
+
+    if (m->input & INPUT_Z_PRESSED) {
+        return set_mario_action(m, ACT_GROUND_POUND, 0);
+    }
+    update_air_without_turn(m);
+    switch (perform_air_step(m, 0)) {
+        case AIR_STEP_LANDED:
+            set_mario_action(m, ACT_FREEFALL_LAND, 0);
+            break;
+        case AIR_STEP_HIT_WALL:
+            mario_set_forward_vel(m, 0.0f);
+            break;
+        case AIR_STEP_HIT_LAVA_WALL:
+            lava_boost_on_wall(m);
+            break;
+    }
+    m->marioObj->header.gfx.angle[1] += m->twirlYaw;
+    if (isDone && m->action == ACT_SPIN_AIR) {
+        set_mario_action(m, ACT_FREEFALL, 0);
+    }
+    return FALSE;
+}
+
 s32 mario_execute_airborne_action(struct MarioState* m) {
     u32 cancel;
 
@@ -2080,6 +2106,7 @@ s32 mario_execute_airborne_action(struct MarioState* m) {
     switch (m->action) {
         case ACT_JUMP:                 cancel = act_jump(m);                 break;
         case ACT_CAP_BOUNCE:           cancel = act_cap_bounce(m);           break;
+        case ACT_SPIN_AIR:             cancel = act_spin_air(m);             break;
         case ACT_DOUBLE_JUMP:          cancel = act_double_jump(m);          break;
         case ACT_FREEFALL:             cancel = act_freefall(m);             break;
         case ACT_HOLD_JUMP:            cancel = act_hold_jump(m);            break;

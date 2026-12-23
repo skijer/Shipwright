@@ -66,7 +66,7 @@ static Actor* FindPrey(PlayState* play, WolfPartner* partner, Player* player) {
     }
     Actor* prey = NULL;
     f32 nearest = FLT_MAX;
-    for (Actor* enemy = play->actorCtx.actorLists[ACTORCAT_ENEMY].head; enemy != NULL; enemy = enemy->next) {
+    for (Actor* enemy = WOLF_FIRST_ACTOR(play, ACTORCAT_ENEMY); enemy != NULL; enemy = enemy->next) {
         f32 distance = Actor_WorldDistXZToActor(&partner->actor, enemy);
         if (IsHuntable(enemy, player) && distance < nearest) {
             nearest = distance;
@@ -89,7 +89,7 @@ static WolfInput ThinkHunt(WolfPartner* partner, Actor* prey) {
 
 static bool IsInPlayerPath(WolfPartner* partner, Player* player) {
     s16 towardWolf = Actor_WorldYawTowardActor(&player->actor, &partner->actor);
-    return player->linearVelocity >= PLAYER_WALKING_SPEED &&
+    return WOLF_PLAYER_SPEED(player) >= PLAYER_WALKING_SPEED &&
            AngleDistance(towardWolf, player->yaw) < PARTNER_YIELD_ANGLE &&
            Actor_WorldDistXZToActor(&player->actor, &partner->actor) < PARTNER_YIELD_LOOKAHEAD;
 }
@@ -133,7 +133,7 @@ static void PlaceBehindPlayer(Actor* actor, Player* player) {
     actor->world.pos.z -= Math_CosS(player->actor.shape.rot.y) * PARTNER_SPAWN_BEHIND;
     actor->prevPos = actor->world.pos;
     actor->velocity = (Vec3f){ 0.0f, 0.0f, 0.0f };
-    actor->speedXZ = 0.0f;
+    WOLF_ACTOR_SPEED(actor) = 0.0f;
 }
 
 static void InitPartner(Actor* actor, PlayState* play) {
@@ -183,7 +183,7 @@ static void UpdatePartner(Actor* actor, PlayState* play) {
         StartFromCurrentPace(&body);
     }
     StepWolf(play, &body, &in);
-    actor->speedXZ = TpSpeed(gWolf.speedF);
+    WOLF_ACTOR_SPEED(actor) = TpSpeed(gWolf.speedF);
     ApplyActorMotion(actor);
     Actor_MoveXZGravity(actor);
     Actor_UpdateBgCheckInfo(play, actor, PARTNER_WALL_HEIGHT, PARTNER_RADIUS, PARTNER_CEILING_HEIGHT,

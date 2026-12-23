@@ -1,5 +1,6 @@
 #include "wolf_internal.h"
 #include "wolf_damage.h"
+#include "wolf_skills.h"
 
 static WolfActionHook sActionHooks[MAX_ACTION_HOOKS];
 static s32 sActionHookCount;
@@ -536,12 +537,17 @@ void StartDamage(WolfBody* body) {
     PlayVoice("WL_V_DAMAGE");
 }
 
+// The partner keeps the whole moveset; Link's wolf charges once Midna's Charge is his.
+static bool CanMidnaCharge(const WolfBody* body) {
+    return body->player == NULL || IsWolfSkillOwned(WOLF_SKILL_MIDNA_CHARGE);
+}
+
 static bool TryButtonAction(PlayState* play, WolfBody* body, const WolfInput* in) {
     if (in->blocked) {
         return false;
     }
     if (in->bPress || gWolf.comboReserved) {
-        if (gWolf.comboCount == 0 && in->bHeld) {
+        if (gWolf.comboCount == 0 && in->bHeld && CanMidnaCharge(body)) {
             StartRollCharge(body);
             return true;
         }

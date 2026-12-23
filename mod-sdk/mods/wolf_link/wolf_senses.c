@@ -234,7 +234,7 @@ static void StepSensesFrame(PlayState* play) {
     StepWolfSensesWorld(play);
 }
 
-static void TickSenses(void) {
+static void TickSenses(WOLF_PLAYER_UPDATE_PARAMS) {
     PlayState* play = gPlayState;
     if (play == NULL) {
         return;
@@ -257,12 +257,41 @@ static bool IsOutdoors(PlayState* play) {
 }
 
 // Play_FogU: where a distance falls on the 0..1000 fog scale actors still set their fog with.
-static s16 ToFogNear(const LightContext* light, f32 distance) {
-    f32 zNear = light->zNear;
-    f32 zFar = light->zFar;
+static s16 ToFogNear(f32 zNear, f32 zFar, f32 distance) {
     f32 scaled = 1000.0f * (zFar / (zFar - zNear)) * (1.0f - zNear / MAX(distance, zNear));
     return (s16)CLAMP(scaled, 0.0f, FOG_NEAR_LIMIT);
 }
+
+#ifdef S2H_MOD
+#define MM_FOG_FAR_LIMIT 12800.0f
+
+// MM's world fog brings its own planes; a scene without it keeps the view's near plane and its own draw distance.
+static void SetSenseFog(PlayState* play, f32 fogStart, f32 fogEnd) {
+    LightContext* light = &play->lightCtx;
+    WorldFog* fog = &light->worldFog;
+
+    if (!light->hasWorldFog) {
+        fog->drawDistance = MIN((f32)light->zFar, MM_FOG_FAR_LIMIT);
+        fog->nearPlane = 0.0f;
+    }
+    light->hasWorldFog = true;
+    fog->fogStart = fogStart;
+    fog->fogEnd = fogEnd;
+
+    const f32 zNear = (fog->nearPlane > 0.0f) ? fog->nearPlane : play->view.zNear;
+
+    light->fogNear = ToFogNear(zNear, fog->drawDistance, fogStart);
+}
+#else
+static void SetSenseFog(PlayState* play, f32 fogStart, f32 fogEnd) {
+    LightContext* light = &play->lightCtx;
+
+    light->worldFog = true;
+    light->fogStart = fogStart;
+    light->fogEnd = fogEnd;
+    light->fogNear = ToFogNear(light->zNear, light->zFar, light->fogStart);
+}
+#endif
 
 static void SaveSceneLook(PlayState* play) {
     EnvironmentContext* env = &play->envCtx;
@@ -309,10 +338,7 @@ static void ApplySenseLook(PlayState* play) {
     memset(env->dirLight1.params.dir.color, 0, sizeof(env->dirLight1.params.dir.color));
     memset(env->dirLight2.params.dir.color, 0, sizeof(env->dirLight2.params.dir.color));
     memset(light->fogColor, 0, sizeof(light->fogColor));
-    light->worldFog = true;
-    light->fogStart = TpLength(pattern->fogNear);
-    light->fogEnd = TpLength(pattern->fogFar);
-    light->fogNear = ToFogNear(light, light->fogStart);
+    SetSenseFog(play, TpLength(pattern->fogNear), TpLength(pattern->fogFar));
     play->bgCoverAlpha = MAX(play->bgCoverAlpha, GetBgCoverAlpha(pattern));
     env->customSkyboxFilter = true;
     memset(env->skyboxFilterColor, 0, sizeof(env->skyboxFilterColor));
@@ -495,7 +521,7 @@ static void EndSenseDraw(void) {
 }
 
 // A new stage makes a new player, whose senses start closed (daAlink_c's mWolfEyeUp starts at 0).
-static void ForgetSenses(int16_t sceneNum) {
+static void ResetSenses(void) {
     if (sAreOpen) {
         ReleaseLens();
     }
@@ -510,8 +536,12 @@ static void ForgetSenses(int16_t sceneNum) {
     ForgetWolfSensesWorld();
 }
 
+static void ForgetSenses(WOLF_SCENE_INIT_PARAMS) {
+    ResetSenses();
+}
+
 void InitWolfSenses(void) {
-    ForgetSenses(0);
+    ResetSenses();
     SOH_REGISTER_HOOK(gApi, OnPlayerUpdate, TickSenses);
     SOH_REGISTER_HOOK(gApi, OnPlayDrawBegin, BeginSenseDraw);
     SOH_REGISTER_HOOK(gApi, OnPlayDrawEnd, EndSenseDraw);

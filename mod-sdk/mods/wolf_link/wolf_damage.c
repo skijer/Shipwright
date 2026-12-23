@@ -1,13 +1,6 @@
 #include "wolf_damage.h"
 #include "overlays/actors/ovl_En_Rd/z_en_rd.h"
 
-void Player_Action_8084370C(Player* player, PlayState* play);
-void Player_Action_8084377C(Player* player, PlayState* play);
-void Player_Action_8084411C(Player* player, PlayState* play);
-void Player_Action_8084E30C(Player* player, PlayState* play);
-void Player_Action_8084FB10(Player* player, PlayState* play);
-void Player_Action_8084FBF4(Player* player, PlayState* play);
-
 typedef enum {
     DANM_DAM,
     DANM_DAM_LEFT,
@@ -894,18 +887,18 @@ static WolfDamageClaim ClaimKnockback(PlayState* play, WolfBody* body) {
 static WolfDamageClaim ClaimHitResponse(PlayState* play, WolfBody* body, bool isNewHit) {
     PlayerActionFunc action = body->player->actionFunc;
 
-    if (action == Player_Action_8084FB10) {
+    if (action == WOLF_ACTION_FROZEN) {
         StartFreeze(play, body);
         return WOLF_DAMAGE_TAKES_OVER;
     }
-    if (action == Player_Action_8084FBF4) {
+    if (action == WOLF_ACTION_ELECTRIFIED) {
         StartElecDamage(body, false);
         return WOLF_DAMAGE_TAKES_OVER;
     }
-    if (action == Player_Action_8084377C) {
+    if (action == WOLF_ACTION_LARGE_DAMAGE) {
         return ClaimKnockback(play, body);
     }
-    if (action == Player_Action_8084370C) {
+    if (action == WOLF_ACTION_SMALL_DAMAGE) {
         if (sHit.hasAttacker) {
             StartSmallDamage(body);
         } else {
@@ -913,7 +906,7 @@ static WolfDamageClaim ClaimHitResponse(PlayState* play, WolfBody* body, bool is
         }
         return WOLF_DAMAGE_TAKES_OVER;
     }
-    if (action == Player_Action_8084E30C) {
+    if (action == WOLF_ACTION_SWIM_DAMAGE) {
         PlayHeadDamage();
         return gWolf.ownsPlayer ? WOLF_DAMAGE_TAKES_OVER : WOLF_DAMAGE_NONE;
     }
@@ -956,8 +949,8 @@ static WolfDamageClaim PickClaim(PlayState* play, WolfBody* body, const WolfInpu
         StartRestartWakeup();
         return WOLF_DAMAGE_TAKES_OVER;
     }
-    if (gSaveContext.health <= 0) {
-        if (player->actionFunc != Player_Action_8084411C || IsModuleProc(&kDeadFallProc)) {
+    if (WOLF_HEALTH <= 0) {
+        if (player->actionFunc != WOLF_ACTION_MIDAIR || IsModuleProc(&kDeadFallProc)) {
             return WOLF_DAMAGE_NONE;
         }
         StartDeadFall();
@@ -989,11 +982,11 @@ static void RecordHit(Player* player) {
     Collider* cylinder = &player->cylinder.base;
     sHit.isFresh = true;
     sHit.hasAttacker = (cylinder->acFlags & AC_HIT) && cylinder->ac != NULL;
-    sHit.knockbackType = player->knockbackType;
-    sHit.knockbackSpeed = player->knockbackSpeed;
-    sHit.knockbackYVelocity = player->knockbackYVelocity;
+    sHit.knockbackType = WOLF_KNOCKBACK_TYPE(player);
+    sHit.knockbackSpeed = WOLF_KNOCKBACK_SPEED(player);
+    sHit.knockbackYVelocity = WOLF_KNOCKBACK_Y_VELOCITY(player);
     if (sHit.knockbackType != PLAYER_KNOCKBACK_NONE) {
-        sHit.blowYaw = player->knockbackRot;
+        sHit.blowYaw = WOLF_KNOCKBACK_YAW(player);
     } else if (sHit.hasAttacker) {
         sHit.blowYaw = Actor_WorldYawTowardActor(cylinder->ac, &player->actor);
     } else {
@@ -1001,24 +994,24 @@ static void RecordHit(Player* player) {
     }
 }
 
-// TP's damageMagnification: the wolf takes double, except the restart damage of a void-out (unk_A86).
+// TP's damageMagnification: the wolf takes double, except the restart damage of a void-out.
 static void DoubleWolfDamage(int16_t amount) {
     if (!gIsWolf || gPlayState == NULL) {
         return;
     }
     Player* player = GET_PLAYER(gPlayState);
-    if (player->unk_A86 != 0) {
+    if (WOLF_IS_RESTART_DAMAGE(player)) {
         bool isLava = sLastRestart == RESTART_LAVA;
         sLastRestart = RESTART_VOID;
         sIsWakeupPending = true;
         if (isLava && amount < 0) {
-            gSaveContext.health = MAX(0, gSaveContext.health + amount);
+            WOLF_HEALTH = MAX(0, WOLF_HEALTH + amount);
         }
         return;
     }
     RecordHit(player);
     if (amount < 0) {
-        gSaveContext.health = MAX(0, gSaveContext.health + amount);
+        WOLF_HEALTH = MAX(0, WOLF_HEALTH + amount);
     }
 }
 
@@ -1033,7 +1026,7 @@ static WolfRestart GetRestartKind(PlayState* play, Player* player) {
         SurfaceType_GetFloorType(&play->colCtx, actor->floorPoly, actor->floorBgId) == FLOOR_TYPE_LAVA_VOID) {
         return RESTART_LAVA;
     }
-    bool isSunk = Player_GetHeight(player) - SUNK_HEAD_MARGIN < player->unk_6C4 * actor->scale.y;
+    bool isSunk = Player_GetHeight(player) - SUNK_HEAD_MARGIN < WOLF_SINK_DEPTH(player) * actor->scale.y;
     return isSunk ? RESTART_QUICKSAND : RESTART_VOID;
 }
 
@@ -1044,6 +1037,20 @@ static void PlayRestartVoice(void) {
     }
 }
 
+#ifdef S2H_MOD
+static bool sWasVoidingOut;
+
+// MM's void-outs ask no VB, so lava and quicksand cannot wait for TP's sink: the wolf voices the fall as it starts.
+static void VoiceVoidOut(void) {
+    bool isVoidingOut = gPlayState != NULL && gPlayState->transitionTrigger == TRANS_TRIGGER_START &&
+                        (gSaveContext.respawnFlag == 1 || gSaveContext.respawnFlag == -1);
+    if (isVoidingOut && !sWasVoidingOut && gIsWolf) {
+        sLastRestart = GetRestartKind(gPlayState, GET_PLAYER(gPlayState));
+        PlayRestartVoice();
+    }
+    sWasVoidingOut = isVoidingOut;
+}
+#else
 // Lava and quicksand restarts wait while the wolf sinks (TP's procCoLavaReturn); others voice the fall.
 static void DelayRestartForSink(bool* should, va_list args) {
     if (!*should || !gIsWolf || gPlayState == NULL) {
@@ -1077,6 +1084,7 @@ static void VoiceSurfaceVoidOut(bool* should, va_list args) {
         PlayRestartVoice();
     }
 }
+#endif
 
 // A ReDead's scream stuns the wolf in TP's cowering proc instead of OoT's actor freeze.
 static void TerrifyWithScream(bool* should, va_list args) {
@@ -1090,7 +1098,7 @@ static void TerrifyWithScream(bool* should, va_list args) {
     sScreamFrames = redead->action == REDEAD_SCREAM_ACTION ? REDEAD_SCREAM_FRAMES : REDEAD_GAZE_FRAMES;
 }
 
-static void ForgetDamageScene(int16_t sceneNum) {
+static void ForgetDamageScene(WOLF_SCENE_INIT_PARAMS) {
     sIsRestartVoiced = false;
     sScreamFrames = 0;
     sSinkState = SINK_NONE;
@@ -1104,7 +1112,11 @@ void InitWolfDamage(void) {
     RegisterWolfActionHook(TryMidnaRideShock);
     SOH_REGISTER_HOOK(gApi, OnPlayerHealthChange, DoubleWolfDamage);
     SOH_REGISTER_HOOK(gApi, OnSceneInit, ForgetDamageScene);
+#ifdef S2H_MOD
+    SOH_REGISTER_HOOK(gApi, OnGameFrameUpdate, VoiceVoidOut);
+#else
     gApi->RegisterVB(VB_TRIGGER_VOIDOUT, DelayRestartForSink);
     gApi->RegisterVB(VB_SET_VOIDOUT_FROM_SURFACE, VoiceSurfaceVoidOut);
+#endif
     gApi->RegisterVB(VB_REDEAD_GIBDO_FREEZE_LINK, TerrifyWithScream);
 }

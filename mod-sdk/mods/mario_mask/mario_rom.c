@@ -6,6 +6,7 @@
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
+#include "libsm64/decomp/tools/libmio0.h"
 #include "mario_menu.h"
 
 #define MARIO_ROM_TITLE "Mario Mask"
@@ -18,6 +19,7 @@
 #define MARIO_ROM_SIZE 0x800000u
 #define MARIO_ROM_CRC32 0x3CE60709u
 
+#define BANK_MAX 4
 #define ROM_MAGIC_BIG_ENDIAN 0x80371240u
 #define ROM_MAGIC_BYTE_SWAPPED 0x37804012u
 #define ROM_MAGIC_LITTLE_ENDIAN 0x40123780u
@@ -27,6 +29,12 @@ typedef struct MarioRomSearch {
     bool isFound;
 } MarioRomSearch;
 
+typedef struct MarioRomBank {
+    uint32_t offset;
+    uint8_t* data;
+} MarioRomBank;
+
+static MarioRomBank sBanks[BANK_MAX];
 static const SOHModApi* sApi;
 static uint8_t* sRom;
 
@@ -153,4 +161,51 @@ void MarioRom_LoadOrAskOnce(void) {
 
 const uint8_t* MarioRom_Get(void) {
     return sRom;
+}
+
+static uint8_t* DecodeBank(uint32_t offset) {
+    mio0_header_t header;
+
+    if (memcmp(sRom + offset, "MIO0", 4) != 0 || !mio0_decode_header(sRom + offset, &header)) {
+        return NULL;
+    }
+
+    uint8_t* bank = malloc(header.dest_size);
+
+    if (bank != NULL) {
+        mio0_decode(sRom + offset, bank, NULL);
+    }
+    return bank;
+}
+
+const uint8_t* MarioRom_GetBank(uint32_t offset) {
+    if (sRom == NULL) {
+        return NULL;
+    }
+    for (int32_t index = 0; index < BANK_MAX; index++) {
+        MarioRomBank* bank = &sBanks[index];
+
+        if (bank->offset == 0) {
+            *bank = (MarioRomBank){ offset, DecodeBank(offset) };
+        }
+        if (bank->offset == offset) {
+            return bank->data;
+        }
+    }
+    return NULL;
+}
+
+static uint8_t Widen(int32_t fiveBits) {
+    return (uint8_t)((fiveBits << 3) | (fiveBits >> 2));
+}
+
+void MarioRom_ReadRgba16(const uint8_t* source, int32_t texelCount, uint8_t* out) {
+    for (int32_t texel = 0; texel < texelCount; texel++) {
+        const int32_t color = (source[texel * 2] << 8) | source[texel * 2 + 1];
+
+        out[texel * 4] = Widen((color >> 11) & 31);
+        out[texel * 4 + 1] = Widen((color >> 6) & 31);
+        out[texel * 4 + 2] = Widen((color >> 1) & 31);
+        out[texel * 4 + 3] = (color & 1) ? 255 : 0;
+    }
 }

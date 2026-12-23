@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "libsm64/decomp/tools/libmio0.h"
 #include "mario_rom.h"
 #include "mario_surfaces.h"
 #include "mario_world.h"
@@ -17,7 +16,6 @@
 // SM64's PARTICLE_* bits (sm64.h).
 #define SM64_PARTICLE_DUST (1u << 0)
 #define SM64_PARTICLE_VERTICAL_STAR (1u << 1)
-#define SM64_PARTICLE_SPARKLES (1u << 3)
 #define SM64_PARTICLE_HORIZONTAL_STAR (1u << 4)
 #define SM64_PARTICLE_BUBBLE (1u << 5)
 #define SM64_PARTICLE_WATER_SPLASH (1u << 6)
@@ -27,12 +25,13 @@
 
 // SM64 (US): group0 (Mario and his particles) is segment 4, common1 is segment 3; offsets are the decomp's.
 #define GROUP0_ROM_OFFSET 0x114750
-#define COMMON1_ROM_OFFSET 0x201410
 #define SMOKE_TEXTURE 0x1DEA0
 #define SMOKE_FRAMES 7
 #define BURN_SMOKE_TEXTURE 0x21800
 #define SPARKLE_TEXTURE 0x27490
 #define SPARKLE_TEXTURES 6
+#define TWINKLE_TEXTURE 0x32A88
+#define TWINKLE_FRAMES 9
 #define SPLASH_TEXTURE 0x2A5C8
 #define SPLASH_FRAMES 8
 #define BUBBLE_TEXTURE 0x1CD60
@@ -53,6 +52,13 @@
 #define MIST_OPACITY 50
 #define FLAME_KEEP_TICKS 8
 #define BUBBLE_RISE 7.0f
+// SM64 sheds them from three points turning around the key, here as close as a cap needs.
+#define TWINKLE_POINTS 3
+#define TWINKLES_PER_POINT 2
+#define TWINKLE_RADIUS 45.0f
+#define TWINKLE_STEP_UP 22.0f
+#define TWINKLE_SPREAD 45.0f
+#define TWINKLE_TURN (-0x3C00)
 
 typedef enum ParticleKind {
     KIND_MIST,
@@ -61,6 +67,7 @@ typedef enum ParticleKind {
     KIND_WALL_STAR,
     KIND_PUNCH_TRIANGLE,
     KIND_SPARKLE,
+    KIND_TWINKLE,
     KIND_FLAME,
     KIND_BURN_SMOKE,
     KIND_SPLASH,
@@ -91,10 +98,24 @@ typedef struct Owner {
 } Owner;
 
 // Angles and pitches of SM64's tiny triangles and wall stars (collide_particles.inc.c).
-static const int16_t kTriangleMoves[] = { (int16_t)0xD000, 0, 0x3000, 0, (int16_t)0xDE67, 0x2199,
-                                          0x2199, 0x2199, (int16_t)0xDE67, (int16_t)0xDE67, 0x2199, (int16_t)0xDE67 };
-static const int16_t kWallStarMoves[] = { (int16_t)0xE000, 0,      0,      0,      0x2000, 0,      (int16_t)0xE99A,
-                                          0x1666, 0x1666, 0x1666, (int16_t)0xE99A, (int16_t)0xE99A, 0x1666, (int16_t)0xE99A };
+static const int16_t kTriangleMoves[] = {
+    (int16_t)0xD000, 0,      0x3000,         0, (int16_t)0xDE67, 0x2199, 0x2199, 0x2199, (int16_t)0xDE67,
+    (int16_t)0xDE67, 0x2199, (int16_t)0xDE67
+};
+static const int16_t kWallStarMoves[] = { (int16_t)0xE000,
+                                          0,
+                                          0,
+                                          0,
+                                          0x2000,
+                                          0,
+                                          (int16_t)0xE99A,
+                                          0x1666,
+                                          0x1666,
+                                          0x1666,
+                                          (int16_t)0xE99A,
+                                          (int16_t)0xE99A,
+                                          0x1666,
+                                          (int16_t)0xE99A };
 static const uint8_t kStarTriangles[][3] = { { 0, 1, 2 }, { 3, 4, 1 }, { 0, 5, 3 }, { 6, 7, 0 },
                                              { 2, 8, 6 }, { 1, 9, 2 }, { 0, 3, 1 }, { 2, 6, 0 } };
 
@@ -105,14 +126,15 @@ static Particle sParticles[PARTICLE_MAX];
 static Owner sOwners[OWNER_MAX];
 static uint32_t sNextOwner;
 static float sPendingTicks;
-static uint8_t* sGroup0;
-static uint8_t* sCommon1;
+static const uint8_t* sGroup0;
+static const uint8_t* sCommon1;
 static bool sAreAssetsRead;
 static Vtx sStarVertices[STAR_VERTEX_COUNT];
 static Vtx sTriangleVertices[TRIANGLE_VERTEX_COUNT];
 static Vtx sMistQuad[4];
 static Vtx sSmokeQuad[4];
 static Vtx sSparkleQuad[4];
+static Vtx sTwinkleQuad[4];
 static Vtx sFlameQuad[4];
 static Vtx sBurnSmokeQuad[4];
 static Vtx sSplashQuad[4];
@@ -128,21 +150,6 @@ static float Coss(int16_t angle) {
 
 static float RandomRange(float low, float range) {
     return low + Rand_ZeroOne() * range;
-}
-
-static uint8_t* DecodeBank(const uint8_t* rom, uint32_t offset) {
-    mio0_header_t header;
-
-    if (memcmp(rom + offset, "MIO0", 4) != 0 || !mio0_decode_header(rom + offset, &header)) {
-        return NULL;
-    }
-
-    uint8_t* bank = malloc(header.dest_size);
-
-    if (bank != NULL) {
-        mio0_decode(rom + offset, bank, NULL);
-    }
-    return bank;
 }
 
 static int16_t ReadHalf(const uint8_t* at) {
@@ -167,7 +174,9 @@ static void ReadVertices(const uint8_t* bank, uint32_t offset, uint32_t count, V
 // The decomp's billboard quads: centred, `bottom` to `top` tall, the whole texture stretched over them.
 static void MakeQuad(Vtx* quad, int16_t halfWidth, int16_t bottom, int16_t top, uint16_t width, uint16_t height,
                      const uint8_t* color) {
-    const int16_t corners[4][2] = { { -halfWidth, bottom }, { halfWidth, bottom }, { halfWidth, top }, { -halfWidth, top } };
+    const int16_t corners[4][2] = {
+        { -halfWidth, bottom }, { halfWidth, bottom }, { halfWidth, top }, { -halfWidth, top }
+    };
     const int16_t texels[4][2] = { { 0, (int16_t)(height << 5) },
                                    { (int16_t)(width << 5), (int16_t)(height << 5) },
                                    { (int16_t)(width << 5), 0 },
@@ -188,19 +197,19 @@ static void MakeQuad(Vtx* quad, int16_t halfWidth, int16_t bottom, int16_t top, 
 
 static bool ReadAssetsOnce(void) {
     static const uint8_t kWhite[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+    static const uint8_t kTwinkle[4] = { 0xFF, 0xFF, 0x64, 0xFF };
     static const uint8_t kSmoke[4] = { 0xFF, 0xFF, 0xFF, 0x64 };
     static const uint8_t kBurnSmoke[4] = { 0x14, 0x0A, 0x0A, 0xFF };
-    const uint8_t* rom = MarioRom_Get();
 
     if (sAreAssetsRead) {
         return sGroup0 != NULL && sCommon1 != NULL;
     }
-    if (rom == NULL) {
+    if (MarioRom_Get() == NULL) {
         return false;
     }
     sAreAssetsRead = true;
-    sGroup0 = DecodeBank(rom, GROUP0_ROM_OFFSET);
-    sCommon1 = DecodeBank(rom, COMMON1_ROM_OFFSET);
+    sGroup0 = MarioRom_GetBank(GROUP0_ROM_OFFSET);
+    sCommon1 = MarioRom_GetBank(MARIO_ROM_COMMON1);
     if (sGroup0 == NULL || sCommon1 == NULL) {
         return false;
     }
@@ -209,6 +218,7 @@ static bool ReadAssetsOnce(void) {
     MakeQuad(sMistQuad, 25, -25, 25, 32, 32, kWhite);
     MakeQuad(sSmokeQuad, 32, 0, 64, 32, 32, kSmoke);
     MakeQuad(sSparkleQuad, 32, 0, 64, 32, 32, kWhite);
+    MakeQuad(sTwinkleQuad, 32, -32, 32, 32, 32, kTwinkle);
     MakeQuad(sFlameQuad, 25, -25, 25, 32, 32, kWhite);
     MakeQuad(sBurnSmokeQuad, 50, -50, 50, 32, 32, kBurnSmoke);
     MakeQuad(sSplashQuad, 64, 0, 256, 32, 64, kWhite);
@@ -334,6 +344,29 @@ static void EmitSparkle(const void* owner, const float* origin) {
         sparkle->position[axis] += RandomRange(-50.0f, 100.0f);
     }
     sparkle->graphOffsetY = 25.0f;
+}
+
+void MarioParticles_ShedTwinkles(const void* owner, Vec3f origin) {
+    static int16_t sPhase;
+    const float center[3] = { origin.x * MARIO_WORLD_SCALE, origin.y * MARIO_WORLD_SCALE,
+                              origin.z * MARIO_WORLD_SCALE };
+
+    for (int32_t index = 0; index < TWINKLE_POINTS * TWINKLES_PER_POINT; index++) {
+        const int32_t point = index % TWINKLE_POINTS;
+        const int16_t angle = (int16_t)(sPhase + point * (0x10000 / TWINKLE_POINTS));
+        float position[3];
+        Particle* twinkle;
+
+        PlaceRelative(position, center, angle, 0.0f, (point - 1) * TWINKLE_STEP_UP, TWINKLE_RADIUS);
+        for (int32_t axis = 0; axis < 3; axis++) {
+            position[axis] += RandomRange(-TWINKLE_SPREAD * 0.5f, TWINKLE_SPREAD);
+        }
+        twinkle = Spawn(KIND_TWINKLE, owner, position, TWINKLE_FRAMES);
+        if (twinkle != NULL) {
+            twinkle->scale = Rand_ZeroOne();
+        }
+    }
+    sPhase += TWINKLE_TURN;
 }
 
 static void EmitFlame(const void* owner, const float* origin) {
@@ -573,6 +606,13 @@ static int32_t GetSparkleTexture(const Particle* particle) {
     return SPARKLE_TEXTURES - 1 - MIN(particle->timer / 2, SPARKLE_TEXTURES - 1);
 }
 
+// Its five pictures, there and back.
+static int32_t GetTwinkleTexture(const Particle* particle) {
+    const int32_t middle = TWINKLE_FRAMES / 2;
+
+    return middle - abs(MIN(particle->timer, TWINKLE_FRAMES - 1) - middle);
+}
+
 static int32_t GetSplashFrame(const Particle* particle) {
     const int32_t frame = (particle->timer < 6) ? particle->timer / 2 : particle->timer - 3;
 
@@ -601,6 +641,13 @@ static void DrawLook(Gfx** displayList, const Particle* particle) {
             LoadTexture(displayList, sGroup0 + SPARKLE_TEXTURE + GetSparkleTexture(particle) * TEXTURE_SIZE_32,
                         G_IM_FMT_RGBA, 32, 32);
             DrawQuad(displayList, sSparkleQuad);
+            break;
+        case KIND_TWINKLE:
+            gDPSetCombineLERP((*displayList)++, TEXEL0, 0, SHADE, 0, TEXEL0, 0, SHADE, 0, TEXEL0, 0, SHADE, 0, TEXEL0,
+                              0, SHADE, 0);
+            LoadTexture(displayList, sGroup0 + TWINKLE_TEXTURE + GetTwinkleTexture(particle) * TEXTURE_SIZE_32,
+                        G_IM_FMT_IA, 32, 32);
+            DrawQuad(displayList, sTwinkleQuad);
             break;
         case KIND_FLAME:
             gDPSetCombineLERP((*displayList)++, TEXEL0, 0, ENVIRONMENT, 0, TEXEL0, 0, ENVIRONMENT, 0, TEXEL0, 0,
@@ -640,6 +687,7 @@ static Blend GetBlend(ParticleKind kind) {
         case KIND_MIST:
         case KIND_SMOKE:
         case KIND_FLAME:
+        case KIND_TWINKLE:
         case KIND_BURN_SMOKE:
             return BLEND_TRANSLUCENT;
         case KIND_SPARKLE:
@@ -669,8 +717,7 @@ static void DrawParticle(PlayState* play, const Particle* particle) {
                      particle->position[2] / MARIO_WORLD_SCALE, MTXMODE_NEW);
     Matrix_ReplaceRotation(&play->billboardMtxF);
     Matrix_Scale(scale, scale, scale, MTXMODE_APPLY);
-    gSPMatrix((*displayList)++, MARIO_FINALIZE_MATRIX(play->state.gfxCtx),
-              G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPMatrix((*displayList)++, MARIO_FINALIZE_MATRIX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     DrawLook(displayList, particle);
     gDPPipeSync((*displayList)++);
     gSPTexture((*displayList)++, 0, 0, 0, G_TX_RENDERTILE, G_OFF);

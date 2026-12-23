@@ -1,6 +1,7 @@
 #include "rayman_rom.h"
 
 #include "rayman_audio.h"
+#include "rayman_menu.h"
 #include "rayman_music.h"
 
 #include <ctype.h>
@@ -8,6 +9,10 @@
 
 #define RAYMAN_ROM_SIZE 0x2000000u
 #define RAYMAN_ROM_CRC32 0x02BB4409u
+#define RAYMAN_ROM_FILE_NAME "rayman2.z64"
+#define RAYMAN_ROM_PATTERNS "*.z64 *.n64 *.v64"
+#define RAYMAN_ROM_EXTENSIONS ".z64;.n64;.v64"
+#define RAYMAN_ROM_TITLE "Rayman Form"
 #define ROM_MAGIC_BIG_ENDIAN 0x80371240u
 #define ROM_MAGIC_BYTE_SWAPPED 0x37804012u
 #define ROM_MAGIC_LITTLE_ENDIAN 0x40123780u
@@ -195,6 +200,19 @@ static bool KeepBlocks(const uint8_t* rom) {
     return ReadFat(rom + FAT_START) && ReadTextureTables();
 }
 
+static bool IsSupportedRom(uint8_t* rom, uint64_t size) {
+    return size == RAYMAN_ROM_SIZE && ConvertToBigEndian(rom, RAYMAN_ROM_SIZE) &&
+           CalculateCrc32(rom, RAYMAN_ROM_SIZE) == RAYMAN_ROM_CRC32;
+}
+
+static bool KeepRom(const uint8_t* rom) {
+    const bool isKept = KeepBlocks(rom);
+
+    RaymanAudio_DecodeFromRom(rom);
+    RaymanMusic_DecodeFromRom(rom);
+    return isKept;
+}
+
 static bool KeepSearchingModsFolder(const char* path, const uint8_t* data, uint64_t size, void* userData) {
     bool* isLoaded = userData;
 
@@ -208,10 +226,8 @@ static bool KeepSearchingModsFolder(const char* path, const uint8_t* data, uint6
         return false;
     }
     memcpy(rom, data, RAYMAN_ROM_SIZE);
-    if (ConvertToBigEndian(rom, RAYMAN_ROM_SIZE) && CalculateCrc32(rom, RAYMAN_ROM_SIZE) == RAYMAN_ROM_CRC32) {
-        *isLoaded = KeepBlocks(rom);
-        RaymanAudio_DecodeFromRom(rom);
-        RaymanMusic_DecodeFromRom(rom);
+    if (IsSupportedRom(rom, size)) {
+        *isLoaded = KeepRom(rom);
     }
     free(rom);
     return !*isLoaded;
@@ -228,11 +244,51 @@ bool RaymanRom_LoadOnce(void) {
         return sIsLoaded;
     }
     sIsTried = true;
-    sApi->ReadModsFolderFiles(".z64;.n64;.v64", KeepSearchingModsFolder, &sIsLoaded);
+    sApi->ReadModsFolderFiles(RAYMAN_ROM_EXTENSIONS, KeepSearchingModsFolder, &sIsLoaded);
     if (!sIsLoaded) {
-        sApi->TellPlayer("Rayman Form", "Put your Rayman 2: The Great Escape (USA) N64 ROM in the mods folder.");
+        sApi->TellPlayer(RAYMAN_ROM_TITLE, "Select your Rayman 2: The Great Escape (USA) N64 ROM in Mods > Rayman, "
+                                           "or put it in the mods folder.");
     }
     return sIsLoaded;
+}
+
+static void CopyPickedRomToModsFolder(void) {
+    SOHUserFile file = { sizeof(SOHUserFile) };
+
+    if (!sApi->PickUserFile("Select your Rayman 2: The Great Escape (USA) ROM", "Nintendo 64 ROM",
+                            RAYMAN_ROM_PATTERNS, &file)) {
+        return;
+    }
+    if (!IsSupportedRom(file.data, file.size)) {
+        sApi->TellPlayer(RAYMAN_ROM_TITLE, "That file is not an original Rayman 2: The Great Escape (USA) ROM.");
+    } else if (!sApi->SaveToModsFolder(RAYMAN_ROM_FILE_NAME, file.data, RAYMAN_ROM_SIZE)) {
+        sApi->TellPlayer(RAYMAN_ROM_TITLE, "The ROM could not be copied to the mods folder. See the game log.");
+    } else {
+        sIsLoaded = KeepRom(file.data);
+    }
+    sApi->FreeUserFile(&file);
+}
+
+static void DrawRomStatus(void) {
+    if (sIsLoaded) {
+        ModUI_Text("Rayman 2 ROM: ready");
+        return;
+    }
+    ModUI_Text("Rayman 2 ROM: missing");
+    if (ModUI_Button("Select Rayman 2 ROM", 0.0f, 0.0f)) {
+        CopyPickedRomToModsFolder();
+    }
+    if (ModUI_IsItemHovered()) {
+        ModUI_SetTooltip("Rayman's model, moves, sounds and music come from your Rayman 2: The Great Escape (USA) "
+                         "N64 ROM. It is copied to the mods folder; you can also put it there yourself.");
+    }
+}
+
+void RaymanRom_RegisterMenu(const SOHModApi* api) {
+    SOHModMenuWidget widget = RaymanMenu_MakeWidget(RAYMAN_MENU_CONFIG, SOH_MOD_MENU_CUSTOM, "rayman_form.rom_status");
+
+    widget.onChange = DrawRomStatus;
+    api->RegisterMenuWidget(&widget);
 }
 
 bool RaymanRom_IsLoaded(void) {

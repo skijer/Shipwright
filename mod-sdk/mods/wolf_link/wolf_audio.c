@@ -64,7 +64,13 @@ static s32 FindSound(const char* name) {
     return -1;
 }
 
-// Audio_PlaySfxGeneral drops a sound whose bank OoT has muted (cutscenes, the ocarina...).
+#ifdef S2H_MOD
+// sfx.c's bank mutes, which no header declares.
+extern HOST_DATA u8 gSfxBankMuted[];
+#define gSoundBankMuted gSfxBankMuted
+#endif
+
+// Audio_PlaySfxGeneral drops a sound whose bank the game has muted (cutscenes, the ocarina...).
 static bool IsBankMuted(s32 sound) {
     return gSoundBankMuted[gSounds[sound].isVoice ? BANK_VOICE : BANK_PLAYER];
 }

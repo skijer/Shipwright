@@ -8,9 +8,12 @@
 #include "gfx_adapter.h"
 #include "gfx_adapter_commands.h"
 #include "load_tex_data.h"
+#include "decomp/game/mario_misc.h"
+#include <math.h>
 
 static Mat4 s_curMatrix;
 static float s_curColor[3];
+static int s_isHead;
 
 static uint16_t s_scaleS, s_scaleT, s_uls, s_ult;
 static int s_textureOn, s_textureIndex;
@@ -91,15 +94,13 @@ static void process_display_list(void* dl) {
                 vec3f_normalize(s_normalPtr);
                 s_normalPtr += 3;
 
-                *s_colorPtr++ = s_curColor[0];
-                *s_colorPtr++ = s_curColor[1];
-                *s_colorPtr++ = s_curColor[2];
-                *s_colorPtr++ = s_curColor[0];
-                *s_colorPtr++ = s_curColor[1];
-                *s_colorPtr++ = s_curColor[2];
-                *s_colorPtr++ = s_curColor[0];
-                *s_colorPtr++ = s_curColor[1];
-                *s_colorPtr++ = s_curColor[2];
+                const int isCapRed = s_isHead && s_curColor[0] > 0.99f && s_curColor[1] < 0.01f && s_curColor[2] < 0.01f;
+
+                for (int corner = 0; corner < 3; corner++) {
+                    *s_colorPtr++ = s_curColor[0];
+                    *s_colorPtr++ = s_curColor[1];
+                    *s_colorPtr++ = isCapRed ? SM64_CAP_RED_MARK : s_curColor[2];
+                }
 
                 if (s_textureOn) {
                     convert_uv_to_atlas(s_uvPtr, vdata[v00].v.tc);
@@ -186,6 +187,11 @@ break_top : {}
 
 void gSPMatrix(void* pkt, Mtx* m, uint8_t flags) {
     guMtxL2F(s_curMatrix, m);
+    // What turns about the head joint is his head: it is the only part that shares its place.
+    s_isHead = 1;
+    for (int axis = 0; axis < 3; axis++) {
+        s_isHead = s_isHead && fabsf(s_curMatrix[3][axis] - gMarioHeadTransform[3][axis]) < 0.5f;
+    }
 }
 
 void gSPDisplayList(void* pkt, struct DisplayListNode* dl) {

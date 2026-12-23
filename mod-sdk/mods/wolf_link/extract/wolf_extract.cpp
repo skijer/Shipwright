@@ -30,7 +30,8 @@ constexpr const char* kArchiveName = "wolf_link_tp.o2r";
 constexpr const char* kModelArchive = "res/Object/Wmdl.arc";
 constexpr const char* kModelPath = "bmwr/wl.bmd";
 constexpr const char* kAnimationArchive = "res/Object/AlAnm.arc";
-constexpr const char* kCommonParticles = "res/Particle/common-r.jpc";
+// The Wii disc names its shared particle archive common-r.jpc; the GameCube disc, common.jpc.
+constexpr const char* kCommonParticles[] = { "res/Particle/common-r.jpc", "res/Particle/common.jpc" };
 constexpr const char* kAlwaysArchive = "res/Object/Always.arc";
 constexpr const char* kScentTextureName = "moya.bti";
 constexpr const char* kWolfClipPrefix = "bcks/wl_";
@@ -242,8 +243,8 @@ const Rarc::File* FindByFileName(const std::vector<Rarc::File>& files, const std
 bool ReadDome(WolfAssets::DiscReader& disc, const std::vector<Rarc::File>& alAnmFiles, DomeModel::Dome& dome,
               std::string& error) {
     std::vector<uint8_t> particles;
-    if (!disc.ReadFile(kCommonParticles, particles)) {
-        error = std::string("cannot read ") + kCommonParticles;
+    if (!disc.ReadFile(kCommonParticles[0], particles) && !disc.ReadFile(kCommonParticles[1], particles)) {
+        error = std::string("cannot read ") + kCommonParticles[1];
         return false;
     }
     std::vector<Rarc::File> alwaysFiles;

@@ -1,13 +1,15 @@
 #include "wolf_transform.h"
 #include "wolf_body.h"
+#ifdef S2H_MOD
+#include "overlays/effects/ovl_Effect_Ss_Kirakira/z_eff_ss_kirakira.h"
+#else
 #include "overlays/effects/ovl_Effect_Ss_KiraKira/z_eff_ss_kirakira.h"
+#endif
 
 // OoT's own all-fours clips stand in for TP's changeAtoW and changeWtoA, which drive another skeleton.
 static const ALIGN_ASSET(2) char sCrouchAnim[] = "__OTR__objects/gameplay_keep/gPlayerAnim_link_child_tunnel_start";
 
 static const ALIGN_ASSET(2) char sRiseAnim[] = "__OTR__objects/gameplay_keep/gPlayerAnim_link_child_tunnel_end";
-
-#define INSTANT_TRANSFORM_CVAR "gEnhancements.Forms.InstantTransform"
 
 #define LINK_CROUCH_END 24.0f
 
@@ -396,7 +398,7 @@ static void StartLinkHalf(PlayState* play, Player* player, f32 morph) {
                          Animation_GetLastFrame((void*)half->anim), ANIMMODE_ONCE, morph);
     player->skelAnime.movementFlags = ANIM_FLAG_KEEP_CHILD_ROOT;
     player->stateFlags1 |= PLAYER_STATE1_IN_ITEM_CS | PLAYER_STATE1_IN_CUTSCENE;
-    player->linearVelocity = 0.0f;
+    WOLF_PLAYER_SPEED(player) = 0.0f;
     sFrame = 0.0f;
     sPrevFrame = 0.0f;
 }
@@ -419,7 +421,7 @@ static void UpdateLinkHalf(Player* player, PlayState* play) {
         return;
     }
     const LinkHalf* half = GetLinkHalf();
-    player->linearVelocity = 0.0f;
+    WOLF_PLAYER_SPEED(player) = 0.0f;
     if (sFrame >= half->end) {
         FinishLinkHalf(play, player);
         return;
@@ -741,7 +743,7 @@ static bool IsOnlooker(PlayState* play, Actor* npc, Player* player) {
 }
 
 bool WolfTransform_IsWatched(PlayState* play, Player* player) {
-    for (Actor* npc = play->actorCtx.actorLists[ACTORCAT_NPC].head; npc != NULL; npc = npc->next) {
+    for (Actor* npc = WOLF_FIRST_ACTOR(play, ACTORCAT_NPC); npc != NULL; npc = npc->next) {
         if (IsOnlooker(play, npc, player)) {
             return true;
         }
@@ -820,13 +822,13 @@ void WolfTransform_BeginLinkHalf(PlayState* play, Player* player) {
 }
 
 bool WolfTransform_ToggleFormInstantly(void) {
-    s32 previous = CVarGetInteger(INSTANT_TRANSFORM_CVAR, 0);
-    CVarSetInteger(INSTANT_TRANSFORM_CVAR, 1);
+    s32 previous = CVarGetInteger(WOLF_INSTANT_TRANSFORM_CVAR, 0);
+    CVarSetInteger(WOLF_INSTANT_TRANSFORM_CVAR, 1);
     bool isToggled = gApi->ToggleForm(WOLF_FORM_KEY);
     if (previous != 0) {
-        CVarSetInteger(INSTANT_TRANSFORM_CVAR, previous);
+        CVarSetInteger(WOLF_INSTANT_TRANSFORM_CVAR, previous);
     } else {
-        CVarClear(INSTANT_TRANSFORM_CVAR);
+        CVarClear(WOLF_INSTANT_TRANSFORM_CVAR);
     }
     return isToggled;
 }

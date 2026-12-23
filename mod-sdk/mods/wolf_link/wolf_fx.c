@@ -101,7 +101,7 @@ static void SpawnPendingEffects(PlayState* play, Actor* actor) {
 // Hit marks 1 come from OoT's collision; TP's strong hits (mark 3) add a bigger star and a burst.
 static void SpawnHitEffects(PlayState* play) {
     bool isHit = DidAttackHit();
-    bool isStrong = gAttackCylinder.info.toucher.damage == DAMAGE_STRONG;
+    bool isStrong = WOLF_AT_DAMAGE(gAttackCylinder).damage >= DAMAGE_STRONG / WOLF_HIT_DAMAGE_DIVISOR;
     Actor* struck = gAttackCylinder.base.at;
     if (isHit && !gWolf.wasAttackHit && isStrong && struck != NULL) {
         WolfEffects_SpawnStrongHit(play, &struck->focus.pos, GetEffectScale());

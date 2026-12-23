@@ -24,8 +24,8 @@
 
 // Indexed by Link's eye texture: open, half, closed, left, right, wide, down, wincing.
 static const int8_t kMarioEyesForLink[LINK_EYES_COUNT] = {
-    MARIO_EYES_OPEN,      MARIO_EYES_HALF_CLOSED, MARIO_EYES_CLOSED,    MARIO_EYES_LOOK_LEFT,
-    MARIO_EYES_LOOK_RIGHT, MARIO_EYES_OPEN,       MARIO_EYES_LOOK_DOWN, MARIO_EYES_CLOSED,
+    MARIO_EYES_OPEN,       MARIO_EYES_HALF_CLOSED, MARIO_EYES_CLOSED,    MARIO_EYES_LOOK_LEFT,
+    MARIO_EYES_LOOK_RIGHT, MARIO_EYES_OPEN,        MARIO_EYES_LOOK_DOWN, MARIO_EYES_CLOSED,
 };
 
 void MarioPoses_Reset(MarioPoseState* state) {

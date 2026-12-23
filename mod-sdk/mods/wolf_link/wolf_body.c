@@ -554,7 +554,7 @@ static void ChooseFace(void) {
             return;
         }
     }
-    bool isWeak = gSaveContext.health <= LOW_HEALTH;
+    bool isWeak = WOLF_HEALTH <= LOW_HEALTH;
     sFace[0] = -1;
     sFace[1] = -1;
     sBlinkFace[0] = FindFace(isWeak ? "wl_fmaba02.btp" : "wl_fmaba01.btp");

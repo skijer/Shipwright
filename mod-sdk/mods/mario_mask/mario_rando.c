@@ -5,7 +5,7 @@
 #include "mario_menu.h"
 
 #define MARIO_RANDO_OPTION(key, label, tooltip) \
-    { "mario_mask." key, MARIO_RANDO_CVAR_PREFIX "mario_mask." key, label, tooltip }
+    { key, MARIO_RANDO_CVAR_PREFIX key, label, tooltip }
 #define MARIO_MENU_LINK_LABEL "Mario Mask Options"
 
 typedef struct MarioRandoOption {
@@ -15,13 +15,15 @@ typedef struct MarioRandoOption {
     const char* tooltip;
 } MarioRandoOption;
 
+static const SOHModApi* sApi;
 static const char* const kOffOn[] = { "Off", "On" };
 
 static const MarioRandoOption kRandoOptions[] = {
-    MARIO_RANDO_OPTION("shuffle_mask", "Shuffle Mario Mask", "Places the Mario Mask somewhere in the seed."),
-    MARIO_RANDO_OPTION("shuffle_items", "Shuffle Mario Items", "Off gives every Mario item with the mask."),
-    MARIO_RANDO_OPTION("shuffle_punch", "Shuffle Punch", "Mario cannot punch until he finds this ability."),
-    MARIO_RANDO_OPTION("shuffle_crouch", "Shuffle Crouch", "Mario cannot crouch or ground pound until he finds this."),
+    MARIO_RANDO_OPTION(MARIO_SHUFFLE_MASK, "Shuffle Mario Mask", "Places the Mario Mask somewhere in the seed."),
+    MARIO_RANDO_OPTION(MARIO_SHUFFLE_ITEMS, "Shuffle Mario Items", "Off gives them with the mask, or by their links."),
+    MARIO_RANDO_OPTION(MARIO_SHUFFLE_PUNCH, "Shuffle Punch", "Mario cannot punch until he finds this ability."),
+    MARIO_RANDO_OPTION(MARIO_SHUFFLE_CROUCH, "Shuffle Crouch",
+                       "Mario cannot crouch or ground pound until he finds this."),
 };
 
 static void DrawHeading(void) {
@@ -49,10 +51,16 @@ static void RegisterOption(const SOHModApi* api, const MarioRandoOption* entry) 
 }
 
 void MarioRando_RegisterOptions(const SOHModApi* api) {
+    sApi = api;
     MarioMenu_AddDrawn(api, MARIO_COLUMN_RANDOMIZER, "mario_mask.heading.randomizer", DrawHeading);
     for (int32_t index = 0; index < ARRAY_COUNT(kRandoOptions); index++) {
         RegisterOption(api, &kRandoOptions[index]);
     }
+}
+
+// Outside a seed the option reads the menu's choice, which no save was made with.
+bool MarioRando_IsShuffled(const char* option) {
+    return MARIO_IS_RANDO && SOH_MOD_API_HAS(sApi, GetRandoOption) && sApi->GetRandoOption(option) != 0;
 }
 
 static void DrawMenuLink(void) {

@@ -93,7 +93,8 @@ typedef struct RaymanPowerup {
     bool isOwnedByDefault;
     const char* poolOption;
     uint8_t maxPoolCopies;
-    bool isOutOfPoolByDefault;
+    // The option that must be on for it to be in the pool; NULL for the power-ups' own switch.
+    const char* poolGateOption;
     const char* buttonCvar;
     RaymanPowerupActivateFunc activate;
     // Called every frame Rayman controls himself while the power-up is owned: contextual ones look for their target.

@@ -4,7 +4,7 @@
 
 #include "rayman_emblem.h"
 #include "rayman_fist_tier.h"
-#include "rayman_life_upgrade.h"
+#include "rayman_life.h"
 #include "rayman_menu.h"
 #include "rayman_model.h"
 #include "rayman_powerups.h"
@@ -35,7 +35,7 @@ static const char* const kControls[RAYMAN_POWERUP_COUNT] = {
     [RAYMAN_POWERUP_WALL_CLIMB] = "Always on: walk or jump into vines, fences and ladders to climb them. A jumps off.",
     [RAYMAN_POWERUP_CEILING_HANG] = "Always on: jump or fly up into a ceiling to hang from it. The stick moves, B "
                                     "throws the fist, A lets go.",
-    [RAYMAN_POWERUP_LIFE_UPGRADE] = "A freed cage: one more heart and full health. Randomizer only; Give adds one now.",
+    [RAYMAN_POWERUP_LIFE_UPGRADE] = "A freed cage: one more heart for Rayman, and all his health back.",
 };
 
 static const char* const kFistTierControls[RAYMAN_FIST_TIER_COUNT] = {
@@ -200,16 +200,19 @@ static void DrawPowerupRow(RaymanPowerupId id, bool isSaveLoaded) {
     EndRow();
 }
 
-static void DrawLifeUpgradeRow(void) {
+static void DrawLifeUpgradeRow(bool isSaveLoaded) {
     const RaymanPowerup* powerup = RaymanPowerups_Get(RAYMAN_POWERUP_LIFE_UPGRADE);
-    const bool canGive = RaymanLifeUpgrade_CanGive();
+    const bool isSeparate = isSaveLoaded && RaymanLife_IsSeparate();
+    int32_t upgrades = isSeparate ? RaymanLife_GetUpgrades() : 0;
 
-    BeginRow(powerup->key, RaymanPowerups_GetIcon(RAYMAN_POWERUP_LIFE_UPGRADE), false);
-    ModUI_Text(powerup->name);
-    ModUI_TextWrapped(kControls[RAYMAN_POWERUP_LIFE_UPGRADE]);
-    ModUI_BeginDisabled(!canGive);
-    if (ModUI_Button("Give", 0.0f, 0.0f)) {
-        RaymanLifeUpgrade_Give();
+    BeginRow(powerup->key, RaymanPowerups_GetIcon(RAYMAN_POWERUP_LIFE_UPGRADE), isSaveLoaded && upgrades == 0);
+    ModUI_TextWrapped(powerup->name);
+    ModUI_TextWrapped(isSeparate ? kControls[RAYMAN_POWERUP_LIFE_UPGRADE]
+                                 : "Needs \"Rayman has his own life\"; without it Rayman uses Link's hearts.");
+    ModUI_BeginDisabled(!isSeparate);
+    ModUI_SetNextItemWidth(-1.0f);
+    if (ModUI_SliderInt("##upgrades", &upgrades, 0, RAYMAN_LIFE_MAX_UPGRADES)) {
+        RaymanLife_SetUpgrades(upgrades);
     }
     ModUI_EndDisabled();
     EndRow();
@@ -242,7 +245,7 @@ static void DrawSaveEditor(void) {
             DrawPowerupRow(id, isSaveLoaded);
         }
     }
-    DrawLifeUpgradeRow();
+    DrawLifeUpgradeRow(isSaveLoaded);
     ModUI_EndDisabled();
 }
 

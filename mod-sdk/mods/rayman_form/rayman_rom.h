@@ -32,6 +32,8 @@ typedef enum RaymanRomType {
 } RaymanRomType;
 
 void RaymanRom_Register(const SOHModApi* api);
+// Mods > Rayman: whether the ROM is loaded, and a button that copies a picked ROM to the mods folder.
+void RaymanRom_RegisterMenu(const SOHModApi* api);
 // Reads the Rayman 2 (USA) ROM from the mods folder the first time it is asked; true once it is in memory.
 bool RaymanRom_LoadOnce(void);
 bool RaymanRom_IsLoaded(void);

@@ -5,15 +5,13 @@
 
 #include "z64itemdraw.h"
 #include "wolf_senses.h"
+#include "wolf_skills_label.h"
 
 #define POOL_MASTER_OPTION "wolf_link.pool"
-#define RANDO_OPTION_CVAR_PREFIX "gRandoSettings.Mods."
 #define DETRANSFORM_BUTTON_CVAR "gMods.WolfLink.DetransformButton"
 #define DETRANSFORM_WITHOUT_ITEM_CVAR "gMods.WolfLink.DetransformWithoutItem"
-#define DPAD_ITEMS_CVAR "gEnhancements.DpadEquips"
 #define CRYSTAL_BUTTON_CHOICE 0
 #define FIRST_C_BUTTON_INDEX 1
-#define FIRST_DPAD_BUTTON_INDEX 4
 #define NO_BUTTON_INDEX (-1)
 #define LABEL_SIZE 64
 #define REMOVED_FLAG_PREFIX "wolf_link.removed."
@@ -48,6 +46,7 @@ static const ALIGN_ASSET(2) char sSensesIconTex[] = "__OTR__textures/icon_item_c
 static const ALIGN_ASSET(2) char sDigIconTex[] = "__OTR__textures/icon_item_custom/gItemIconWolfDigTex";
 static const ALIGN_ASSET(2) char sHowlIconTex[] = "__OTR__textures/icon_item_custom/gItemIconWolfHowlTex";
 static const ALIGN_ASSET(2) char sHangBiteIconTex[] = "__OTR__textures/icon_item_custom/gItemIconWolfHangBiteTex";
+static const ALIGN_ASSET(2) char sMidnaChargeIconTex[] = "__OTR__textures/icon_item_custom/gItemIconWolfMidnaChargeTex";
 
 const char* const kWolfButtonNames[WOLF_BUTTON_COUNT + 1] = {
     "C-Down", "C-Left", "C-Right", "C-Up", "D-Pad Down", "L", "D-Pad Up", "D-Pad Left", "D-Pad Right", "None",
@@ -59,6 +58,18 @@ static const char* const kDetransformChoices[WOLF_BUTTON_COUNT + 2] = {
 static const uint16_t kButtons[WOLF_BUTTON_COUNT + 1] = {
     BTN_CDOWN, BTN_CLEFT, BTN_CRIGHT, BTN_CUP, BTN_DDOWN, BTN_L, BTN_DUP, BTN_DLEFT, BTN_DRIGHT, 0,
 };
+#ifdef S2H_MOD
+#define RANDO_OPTION_CVAR_PREFIX "gRando.ModOptions."
+// The ModApi item button behind each choice: C-Left, C-Down, C-Right, then D-Right, D-Left, D-Down, D-Up from 5.
+static const int8_t kItemButtonIndices[WOLF_BUTTON_COUNT + 1] = {
+    2, 1, 3, NO_BUTTON_INDEX, 7, NO_BUTTON_INDEX, 8, 6, 5, NO_BUTTON_INDEX,
+};
+static const char* const kButtonTextNames[WOLF_BUTTON_COUNT + 1] = {
+    "%y\xB7%w", "%y\xB8%w", "%y\xB9%w",   "%y\xB6%w",    "%yD-Down%w",
+    "%y\xB3%w", "%yD-Up%w", "%yD-Left%w", "%yD-Right%w", "%yits button%w",
+};
+#else
+#define RANDO_OPTION_CVAR_PREFIX "gRandoSettings.Mods."
 // The save's item button (C-Left, C-Down, C-Right, D-Up, D-Down, D-Left, D-Right) behind each choice.
 static const int8_t kItemButtonIndices[WOLF_BUTTON_COUNT + 1] = {
     2, 1, 3, NO_BUTTON_INDEX, 5, NO_BUTTON_INDEX, 4, 6, 7, NO_BUTTON_INDEX,
@@ -67,6 +78,7 @@ static const char* const kButtonTextNames[WOLF_BUTTON_COUNT + 1] = {
     "%y\xA6%w", "%y\xA7%w", "%y\xA8%w",   "%y\xA5%w",    "%yD-Down%w",
     "%y\xA2%w", "%yD-Up%w", "%yD-Left%w", "%yD-Right%w", "%yits button%w",
 };
+#endif
 static const char* const kOffOn[] = { "Off", "On" };
 static const char kPoolEffect[] =
     "On: the seed hides it, and in a randomizer file the wolf has it only once Link finds it. Off: the wolf has it "
@@ -116,8 +128,8 @@ static const WolfSkillInfo kSkills[WOLF_SKILL_COUNT] = {
     },
     [WOLF_SKILL_HANG_BITE] = {
         .name = "Hang-Bite",
-        .summary = "Hang-Bite: always on. When the wolf's targeted leap bites a large enemy, the wolf hangs on "
-                   "its back and keeps biting while A is mashed.",
+        .summary = "Hang-Bite: always on. When the wolf's targeted leap bites a large enemy or a Poe, the wolf "
+                   "hangs on its back and keeps biting while A is mashed.",
         .itemKey = "nei.wolf_link.hang_bite",
         .icon = sHangBiteIconTex,
         .poolOption = "wolf_link.pool.hang_bite",
@@ -126,6 +138,24 @@ static const WolfSkillInfo kSkills[WOLF_SKILL_COUNT] = {
                             "to&latch onto its back.",
         .textAfterButton = "",
     },
+    [WOLF_SKILL_MIDNA_CHARGE] = {
+        .name = "Midna's Charge",
+        .summary = "Midna's Charge: always on. Holding B as the wolf raises Midna's dome; every enemy inside is "
+                   "marked, and letting go leaps at each of them in turn with a jump attack's force.",
+        .itemKey = "nei.wolf_link.midna_charge",
+        .icon = sMidnaChargeIconTex,
+        .poolOption = "wolf_link.pool.midna_charge",
+        .defaultButton = WOLF_BUTTON_NONE,
+        .textBeforeButton = "You got %rMidna's Charge%w!&As the wolf, hold %bB%w to raise&Midna's dome, then let go "
+                            "to&strike every enemy inside.",
+        .textAfterButton = "",
+    },
+};
+
+static const WolfButtonWord kSkillWords[WOLF_SKILL_COUNT] = {
+    [WOLF_SKILL_SENSES] = WOLF_WORD_SENSE,      [WOLF_SKILL_DIG] = WOLF_WORD_DIG,
+    [WOLF_SKILL_HOWL] = WOLF_WORD_HOWL,         [WOLF_SKILL_HANG_BITE] = WOLF_WORD_NONE,
+    [WOLF_SKILL_MIDNA_CHARGE] = WOLF_WORD_NONE,
 };
 
 static WolfSkillLabels sLabels[WOLF_SKILL_COUNT];
@@ -160,7 +190,7 @@ static WolfButton GetDetransformButton(void) {
 
 static bool IsItemButtonActive(int8_t index) {
     return index >= FIRST_C_BUTTON_INDEX &&
-           (index < FIRST_DPAD_BUTTON_INDEX || CVarGetInteger(DPAD_ITEMS_CVAR, 0) != 0);
+           (index < WOLF_FIRST_DPAD_SLOT || CVarGetInteger(WOLF_DPAD_ITEMS_CVAR, 0) != 0);
 }
 
 // The button the Shadow Crystal is equipped to and usable from, or WOLF_BUTTON_NONE.
@@ -207,7 +237,7 @@ bool IsWolfSkillOwned(WolfSkill skill) {
     if (IsSkillRemoved(skill)) {
         return false;
     }
-    if (IS_RANDO && IsInSeedPool(skill)) {
+    if (WOLF_IS_RANDO && IsInSeedPool(skill)) {
         return false;
     }
     return gApi->IsCustomItemOwned(WOLF_CRYSTAL_KEY);
@@ -264,7 +294,7 @@ static bool WasDetransformPressed(PlayState* play) {
 }
 
 // Runs outside the form's update, where the crystal item itself would start the change back to Link.
-static void DetransformOnRequest(void) {
+static void DetransformOnRequest(WOLF_PLAYER_UPDATE_PARAMS) {
     PlayState* play = gPlayState;
     const bool isRequested = sIsDetransformRequested;
 
@@ -309,6 +339,12 @@ static bool IsSkillUsable(PlayState* play, WolfSkill skill) {
     return gWolf.ownsPlayer && IsFreeProc(gWolf.proc);
 }
 
+// The button shows its word; the icon stands in where the game's textures lack a letter.
+static const char* GetButtonTexture(WolfButtonWord word, const char* icon) {
+    const char* texture = GetWolfButtonWordTexture(word);
+    return (texture != NULL) ? texture : icon;
+}
+
 s32 GetWolfButtonBindings(PlayState* play, WolfButtonBinding* bindings, s32 capacity) {
     const WolfButton crystalButton = GetCrystalButton();
     const WolfButton detransformButton = GetDetransformButton();
@@ -318,8 +354,9 @@ s32 GetWolfButtonBindings(PlayState* play, WolfButtonBinding* bindings, s32 capa
         const WolfButton button = GetSkillButton(skill, crystalButton);
 
         if (button != WOLF_BUTTON_NONE && IsWolfSkillOwned(skill)) {
-            bindings[count++] =
-                (WolfButtonBinding){ kItemButtonIndices[button], kSkills[skill].icon, IsSkillUsable(play, skill) };
+            bindings[count++] = (WolfButtonBinding){ kItemButtonIndices[button],
+                                                     GetButtonTexture(kSkillWords[skill], kSkills[skill].icon),
+                                                     IsSkillUsable(play, skill) };
         }
     }
     if (count < capacity && detransformButton != WOLF_BUTTON_NONE && detransformButton != crystalButton &&
@@ -327,7 +364,8 @@ s32 GetWolfButtonBindings(PlayState* play, WolfButtonBinding* bindings, s32 capa
         Player* player = GET_PLAYER(play);
 
         bindings[count++] =
-            (WolfButtonBinding){ kItemButtonIndices[detransformButton], sIconTex, CanUseShadowCrystal(player, play) };
+            (WolfButtonBinding){ kItemButtonIndices[detransformButton], GetButtonTexture(WOLF_WORD_LINK, sIconTex),
+                                 CanUseShadowCrystal(player, play) };
     }
     return count;
 }
@@ -370,11 +408,16 @@ static void DrawHangBiteItem(PlayState* play, GetItemEntry* entry) {
     Z64Items_DrawIconBillboard(play, sHangBiteIconTex);
 }
 
+static void DrawMidnaChargeItem(PlayState* play, GetItemEntry* entry) {
+    Z64Items_DrawIconBillboard(play, sMidnaChargeIconTex);
+}
+
 static void (*const kItemDraws[WOLF_SKILL_COUNT])(PlayState*, GetItemEntry*) = {
     [WOLF_SKILL_SENSES] = DrawSensesItem,
     [WOLF_SKILL_DIG] = DrawDigItem,
     [WOLF_SKILL_HOWL] = DrawHowlItem,
     [WOLF_SKILL_HANG_BITE] = DrawHangBiteItem,
+    [WOLF_SKILL_MIDNA_CHARGE] = DrawMidnaChargeItem,
 };
 
 static void RegisterSkillItem(WolfSkill skill) {

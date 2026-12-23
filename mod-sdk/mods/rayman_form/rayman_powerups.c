@@ -11,6 +11,7 @@
 #include "rayman_body.h"
 #include "rayman_enemy_trace.h"
 #include "rayman_fist_tier.h"
+#include "rayman_life.h"
 #include "rayman_life_upgrade.h"
 #include "rayman_menu.h"
 #include "rayman_model.h"
@@ -23,7 +24,7 @@
 #include "rayman_rocket_ride.h"
 #include "rayman_wall_climb.h"
 
-#define POOL_MASTER_OPTION "rayman_form.pool"
+#define POOL_MASTER_OPTION "rayman_form.powerup_pool"
 #define POOL_FIST_OPTION "rayman_form.pool.fist"
 #define POOL_SUPER_HELICOPTER_OPTION "rayman_form.pool.super_helicopter"
 #define POOL_SHELL_OPTION "rayman_form.pool.shell"
@@ -83,9 +84,9 @@ static const char kFistPoolEffect[] =
     "How many copies the seed hides. In a randomizer file Rayman starts with the normal fist and gets stronger only "
     "with the copies he finds; Off keeps the normal fist all game. Needs \"Rayman power-ups in item pool\".";
 static const char kExtraPoolEffect[] =
-    "On: the seed hides one as an extra item. Off: the seed has none. Randomizer only. Needs \"Rayman power-ups in "
-    "item pool\".";
-static const char* const kCopyLabels[] = { "Off", "1 copy", "2 copies" };
+    "How many copies the seed hides as extra items. Randomizer only. Needs \"Rayman has his own life\".";
+static const char* const kCopyLabels[] = { "Off",      "1 copy",   "2 copies", "3 copies", "4 copies",
+                                           "5 copies", "6 copies", "7 copies", "8 copies" };
 static const char* const kOffOn[] = { "Off", "On" };
 
 static bool IsAirborne(const RaymanPowerupContext* context) {
@@ -253,15 +254,15 @@ static const RaymanPowerup kPowerups[RAYMAN_POWERUP_COUNT] = {
     [RAYMAN_POWERUP_LIFE_UPGRADE] = {
         .key = "life_upgrade",
         .name = "Life Upgrade",
-        .summary = "Life Upgrade: a freed cage, as in Rayman 2. It gives one more heart and refills Rayman's "
-                   "health.",
+        .summary = "Life Upgrade: a freed cage, as in Rayman 2. Rayman's own life grows by one heart and is "
+                   "refilled; Link's hearts stay as they are.",
         .kind = RAYMAN_POWERUP_PASSIVE,
         .slot = RAYMAN_BUTTON_NONE,
         .icon = { MATERIAL_CAGE_HUD, 0, false, NULL, RAYMAN_LIFE_UPGRADE_ICON_RESOURCE },
         .itemKey = RAYMAN_LIFE_UPGRADE_ITEM_KEY,
         .poolOption = POOL_LIFE_UPGRADE_OPTION,
-        .maxPoolCopies = 1,
-        .isOutOfPoolByDefault = true,
+        .maxPoolCopies = RAYMAN_LIFE_MAX_UPGRADES,
+        .poolGateOption = RAYMAN_LIFE_OPTION,
     },
 };
 
@@ -324,9 +325,11 @@ void RaymanPowerups_SetOwned(RaymanPowerupId id, bool isOwned) {
 }
 
 void RaymanPowerups_SetPoolGate(RaymanPowerupId id, SOHCustomItemRandomizer* logic) {
+    const RaymanPowerup* powerup = RaymanPowerups_Get(id);
+
     logic->poolCount = 0;
-    logic->poolCountOption = RaymanPowerups_Get(id)->poolOption;
-    logic->poolModeOption = POOL_MASTER_OPTION;
+    logic->poolCountOption = powerup->poolOption;
+    logic->poolModeOption = (powerup->poolGateOption != NULL) ? powerup->poolGateOption : POOL_MASTER_OPTION;
     logic->poolModeValue = 1;
 }
 
@@ -513,12 +516,7 @@ const uint8_t* RaymanPowerups_GetIcon(RaymanPowerupId id) {
     return ResourceGetDataByName(resource);
 }
 
-static uint8_t GetDefaultPoolCopies(const RaymanPowerup* powerup) {
-    return powerup->isOutOfPoolByDefault ? 0 : powerup->maxPoolCopies;
-}
-
-static void RegisterPoolOption(const char* key, const char* label, const char* tooltip, uint8_t maxCopies,
-                               uint8_t defaultCopies) {
+static void RegisterPoolOption(const char* key, const char* label, const char* tooltip, uint8_t maxCopies) {
     SOHModRandoOption option = { sizeof(SOHModRandoOption) };
 
     option.key = key;
@@ -526,20 +524,20 @@ static void RegisterPoolOption(const char* key, const char* label, const char* t
     option.tooltip = tooltip;
     option.values = (maxCopies > 1) ? kCopyLabels : kOffOn;
     option.valueCount = maxCopies + 1;
-    option.defaultValue = defaultCopies;
+    option.defaultValue = maxCopies;
     option.widget = SOH_MOD_RANDO_WIDGET_COMBOBOX;
     option.flags = SOH_MOD_RANDO_OPTION_HIDDEN_FROM_RANDO_MENU;
     sApi->RegisterRandoOption(&option);
 }
 
-_Static_assert(ARRAY_COUNT(kCopyLabels) >= 3, "labels for up to two copies");
+_Static_assert(ARRAY_COUNT(kCopyLabels) > RAYMAN_LIFE_MAX_UPGRADES, "a label for every count of copies");
 
 static void RegisterPoolOptions(void) {
-    RegisterPoolOption(POOL_MASTER_OPTION, "Rayman power-ups in item pool", MASTER_TOOLTIP, 1, 1);
+    RegisterPoolOption(POOL_MASTER_OPTION, "Rayman power-ups in item pool", MASTER_TOOLTIP, 1);
     for (int32_t id = 0; id < RAYMAN_POWERUP_COUNT; id++) {
         if (IsPorted(&kPowerups[id])) {
             RegisterPoolOption(kPowerups[id].poolOption, sLabels[id].pool, sLabels[id].poolTooltip,
-                               kPowerups[id].maxPoolCopies, GetDefaultPoolCopies(&kPowerups[id]));
+                               kPowerups[id].maxPoolCopies);
         }
     }
 }
@@ -579,13 +577,40 @@ void RaymanPowerups_Register(const SOHModApi* api) {
     RaymanLifeUpgrade_Register(api);
 }
 
+// The host's widgets cannot be greyed out, so the one that hangs on Rayman's own life draws itself.
+static void DrawLifeUpgradePool(void) {
+    const PowerupLabels* labels = &sLabels[RAYMAN_POWERUP_LIFE_UPGRADE];
+    const RaymanPowerup* powerup = &kPowerups[RAYMAN_POWERUP_LIFE_UPGRADE];
+    int32_t copies = CVarGetInteger(labels->poolCvar, powerup->maxPoolCopies);
+
+    ModUI_BeginDisabled(CVarGetInteger(RANDO_OPTION_CVAR_PREFIX RAYMAN_LIFE_OPTION, 0) == 0);
+    ModUI_TextWrapped(labels->pool);
+    ModUI_SetNextItemWidth(-1.0f);
+    if (ModUI_Combo("##life_upgrades", &copies, kCopyLabels, powerup->maxPoolCopies + 1)) {
+        CVarSetInteger(labels->poolCvar, copies);
+        CVarSave();
+    }
+    if (ModUI_IsItemHovered()) {
+        ModUI_SetTooltip(labels->poolTooltip);
+    }
+    ModUI_EndDisabled();
+}
+
+static void RegisterLifeUpgradeWidget(const SOHModApi* api) {
+    SOHModMenuWidget widget =
+        RaymanMenu_MakeWidget(RAYMAN_MENU_RANDOMIZER, SOH_MOD_MENU_CUSTOM, "rayman_form.life_upgrade_pool");
+
+    widget.onChange = DrawLifeUpgradePool;
+    api->RegisterMenuWidget(&widget);
+}
+
 static void RegisterPoolWidget(const SOHModApi* api, RaymanPowerupId id) {
     const RaymanPowerup* powerup = &kPowerups[id];
     const uint8_t maxCopies = powerup->maxPoolCopies;
     SOHModMenuWidget widget = RaymanMenu_MakeWidget(RAYMAN_MENU_RANDOMIZER, SOH_MOD_MENU_CHECKBOX, sLabels[id].pool);
 
     widget.cvar = sLabels[id].poolCvar;
-    widget.defaultInt = GetDefaultPoolCopies(powerup);
+    widget.defaultInt = powerup->maxPoolCopies;
     widget.tooltip = sLabels[id].poolTooltip;
     if (maxCopies > 1) {
         widget.type = SOH_MOD_MENU_COMBOBOX;
@@ -604,8 +629,10 @@ void RaymanPowerups_RegisterMenu(const SOHModApi* api) {
     master.tooltip = MASTER_TOOLTIP;
     api->RegisterMenuWidget(&master);
     for (int32_t id = 0; id < RAYMAN_POWERUP_COUNT; id++) {
-        if (IsPorted(&kPowerups[id])) {
+        if (IsPorted(&kPowerups[id]) && id != RAYMAN_POWERUP_LIFE_UPGRADE) {
             RegisterPoolWidget(api, id);
         }
     }
+    RaymanLife_RegisterMenu(api);
+    RegisterLifeUpgradeWidget(api);
 }

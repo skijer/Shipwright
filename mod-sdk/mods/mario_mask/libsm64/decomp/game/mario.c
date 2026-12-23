@@ -20,6 +20,7 @@
 // #include "level_table.h"
 #include "level_update.h"
 // #include "main.h"
+#include "../include/mario_animation_ids.h"
 #include "mario.h"
 #include "mario_actions_airborne.h"
 #include "mario_actions_automatic.h"
@@ -133,6 +134,22 @@ s16 set_mario_anim_with_accel(struct MarioState* m, s32 targetAnimID, s32 accel)
 
     return o->header.gfx.animInfo.animFrame;
 }
+
+#define SPIN_TICKS 14
+#define SPIN_YAW_PER_TICK 0x3000 // twice the twirl's
+#define SPIN_ANIM_ACCEL 0x20000
+
+s32 mario_spin_tick(struct MarioState* m) {
+    if (m->actionState == 0) {
+        m->actionState = 1;
+        m->twirlYaw = 0;
+        play_sound(SOUND_ACTION_TWIRL, m->marioObj->header.gfx.cameraToObject);
+    }
+    m->twirlYaw += SPIN_YAW_PER_TICK;
+    set_mario_anim_with_accel(m, MARIO_ANIM_TWIRL, SPIN_ANIM_ACCEL);
+    return ++m->actionTimer >= SPIN_TICKS;
+}
+
 
 /**
  * Sets the animation to a specific "next" frame from the frame given.

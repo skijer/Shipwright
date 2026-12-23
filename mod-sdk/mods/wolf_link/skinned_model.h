@@ -4,10 +4,7 @@
 
 #include <stdbool.h>
 
-#include "functions.h"
-#include "macros.h"
-#include "variables.h"
-#include "soh/ModApi/ModApi.h"
+#include "wolf_host.h"
 
 #include "extract/wolf_blob_layout.h"
 #include "texture_packs.h"
