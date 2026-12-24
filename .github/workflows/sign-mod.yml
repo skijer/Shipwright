@@ -240,8 +240,19 @@ jobs:
               --jq '[.artifacts[] | select((.expired | not) and (.workflow_run.head_sha == $ENV.UNBOUND_REF or
                      .workflow_run.head_branch == $ENV.UNBOUND_REF))][0].workflow_run.id // empty')
         if [ -z "$RUN" ]; then
-          echo "::error::$GITHUB_REPOSITORY has no release or Windows build artifact with the soh.lib of $UNBOUND_REF; run generate-builds on it"
-          exit 1
+          # Artifacts can vanish; the modder release keeps the soh.lib of the published commit, good while only .github/ differs.
+          PUBLISHED=$(gh release view nei-unbound-modders --repo "$GITHUB_REPOSITORY" --json body --jq .body \
+                      | sed -n 's/.*<!-- run_id: [0-9]* commit: \([0-9a-f]\{40\}\) -->.*/\1/p')
+          SAME_SOURCE=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUBLISHED...$UNBOUND_REF" \
+                        --jq '.behind_by == 0 and ([.files[].filename | select(startswith(".github/") | not)] | length) == 0' || true)
+          if [ "$SAME_SOURCE" != true ]; then
+            echo "::error::$GITHUB_REPOSITORY has no release or Windows build artifact with the soh.lib of $UNBOUND_REF; run generate-builds on it"
+            exit 1
+          fi
+          echo "No artifact with soh.lib: using the modder release built from $PUBLISHED"
+          gh release download nei-unbound-modders --repo "$GITHUB_REPOSITORY" --pattern unbound-mod-sdk-windows.zip --dir release-zip
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract('soh.lib', sys.argv[2])" release-zip/unbound-mod-sdk-windows.zip external/soh-lib
+          exit 0
         fi
         echo "No release with soh.lib: using the unbound-mod-sdk-windows artifact of run $RUN"
         gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name unbound-mod-sdk-windows --dir external/soh-lib
