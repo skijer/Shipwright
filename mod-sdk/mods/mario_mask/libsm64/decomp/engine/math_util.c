@@ -2,6 +2,7 @@
 #include "math_util.h"
 
 #include <math.h>
+#include <string.h>
 #include "../shim.h"
 
 #include "guMtxF2L.h"
@@ -4464,14 +4465,9 @@ void* vec3f_normalize(Vec3f dest) {
 #pragma GCC diagnostic pop
 
 /// Copy matrix 'src' to 'dest'
+// Never through integer pointers: GCC then drops the floats just written to 'src' and Mario's mesh explodes.
 void mtxf_copy(Mat4 dest, Mat4 src) {
-    register s32 i;
-    register u32* d = (u32*)dest;
-    register u32* s = (u32*)src;
-
-    for (i = 0; i < 16; i++) {
-        *d++ = *s++;
-    }
+    memmove(dest, src, sizeof(Mat4));
 }
 
 /**
