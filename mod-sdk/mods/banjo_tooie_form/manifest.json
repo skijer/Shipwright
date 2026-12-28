@@ -1,7 +1,7 @@
 {
     "name": "banjo_tooie_form",
     "author": "Skijer",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "BETA, still in testing. Play as Banjo and Kazooie with Banjo-Tooie's full moveset. Needs your own Banjo-Tooie (USA) ROM; Banjo-Kazooie's transformations also need your own Banjo-Kazooie (USA 1.0) ROM.",
     "permissions": [
         "files",
