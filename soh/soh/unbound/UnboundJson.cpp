@@ -11,6 +11,8 @@
 #include <cstdlib>
 #include <string_view>
 
+#include "soh/ModApi/ModQuests/ModQuests.h"
+
 namespace SOH::Unbound {
 
 static bool IsReplaceDirective(const Json& obj) {
@@ -50,8 +52,7 @@ static void StripDirectives(Json& doc) {
 }
 
 Json LoadMergedJson(const std::string& path) {
-    auto layers =
-        Ship::Context::GetRawInstance()->GetResourceManager()->GetArchiveManager()->LoadFileFromAllLayers(path);
+    auto layers = ModQuests_LoadVisibleLayers(path);
     Json merged;
     if (layers.size() > 1) {
         SPDLOG_DEBUG("[Unbound] {}: merging {} archive layers", path, layers.size());

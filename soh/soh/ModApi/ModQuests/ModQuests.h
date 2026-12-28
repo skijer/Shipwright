@@ -34,8 +34,13 @@ bool ModQuests_IsPathAsleep(const char* path);
 #ifdef __cplusplus
 }
 
+#include <memory>
 #include <string>
 #include <vector>
+
+namespace Ship {
+struct File;
+}
 
 struct ModQuestDeclaration {
     std::string key;
@@ -58,6 +63,8 @@ bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string
 void ModQuests_FinishLoading();
 void ModQuests_AdoptOriginalFiles();
 void ModQuests_EnterLoadedFile();
+// The path's copies, lowest first; a sleeping world's only when no other archive has the path.
+std::vector<std::shared_ptr<Ship::File>> ModQuests_LoadVisibleLayers(const std::string& path);
 const bool* ModQuests_GetAwakeFlag(const std::string& mod);
 // The key of the quest the mod declared and the host took, or NULL.
 const char* ModQuests_GetQuestOfMod(const std::string& mod);

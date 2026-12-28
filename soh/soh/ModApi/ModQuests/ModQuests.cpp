@@ -466,6 +466,26 @@ extern "C" const char* ModQuests_GetActive(void) {
     return sActive[0] != '\0' ? sActive : nullptr;
 }
 
+std::vector<std::shared_ptr<Ship::File>> ModQuests_LoadVisibleLayers(const std::string& path) {
+    const bool isAsleep = ModQuests_IsPathAsleep(path.c_str());
+    std::vector<std::shared_ptr<Ship::File>> layers;
+    auto mounted = GetArchiveManager()->GetArchives();
+    for (const auto& archive : *mounted) {
+        if (!archive->HasFile(path)) {
+            continue;
+        }
+        const ModQuest* quest = FindQuestOfArchive(archive);
+        if (quest != nullptr && !quest->isOnTop && !isAsleep) {
+            continue;
+        }
+        auto file = archive->LoadFile(path);
+        if (file != nullptr && file->Buffer != nullptr) {
+            layers.push_back(file);
+        }
+    }
+    return layers;
+}
+
 extern "C" bool ModQuests_IsPathAsleep(const char* path) {
     if (path == nullptr || sQuests.empty()) {
         return false;
