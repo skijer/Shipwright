@@ -1,0 +1,35 @@
+name: Android mod SDK validation
+on:
+  pull_request:
+    paths:
+      - 'mod-sdk/**'
+      - '.github/workflows/sign-mod.yml'
+      - '.github/workflows/android-mod-sdk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-mod-sdk:
+    runs-on: ubuntu-22.04
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install test dependencies
+      run: python -m pip install pillow lief
+    - name: Install Android NDK
+      run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" > /dev/null'
+    - name: Check SDK tools
+      run: python -m unittest discover -s mod-sdk/tests -p test_tools.py -v
+    - name: Check Android packaging and real ARM64 ELF binaries
+      run: |
+        export ANDROID_TEST_CC="$ANDROID_HOME/ndk/26.0.10792818/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+        python -m unittest discover -s mod-sdk/tests -p test_android.py -v
+    - name: Verify the restricted Android unwind runtime
+      run: |
+        ndk="$ANDROID_HOME/ndk/26.0.10792818"
+        bash mod-sdk/ci/android/prepare_unwind.sh "$ndk" "$RUNNER_TEMP/android-unwind" mod-sdk/ci/android/read_sigreturn.c
+        export ANDROID_TEST_CC="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+        export ANDROID_TEST_UNWIND="$RUNNER_TEMP/android-unwind"
+        python -m unittest discover -s mod-sdk/tests -p test_android_unwind.py -v

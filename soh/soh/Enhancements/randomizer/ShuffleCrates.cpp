@@ -1,13 +1,16 @@
+#include <libultraship/bridge/consolevariablebridge.h>
+
 #include <soh/OTRGlobals.h>
-#include "soh_assets.h"
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "static_data.h"
-#include <libultraship/libultra.h>
-#include "global.h"
 #include "soh/ObjectExtension/ObjectExtension.h"
 #include "item_category_adj.h"
+#include "soh/Enhancements/randomizer/randomizer.h"
+#include "soh/Enhancements/randomizer/RCToRandInf.h"
+#include "soh/ShipInit.hpp"
 
 extern "C" {
-#include "variables.h"
+#include "soh_assets.h"
 #include "overlays/actors/ovl_Obj_Kibako2/z_obj_kibako2.h"
 #include "overlays/actors/ovl_Obj_Kibako/z_obj_kibako.h"
 extern PlayState* gPlayState;
@@ -16,103 +19,79 @@ extern PlayState* gPlayState;
 extern void EnItem00_DrawRandomizedItem(EnItem00* enItem00, PlayState* play);
 
 extern "C" void ObjKibako2_RandomizerDraw(Actor* thisx, PlayState* play) {
-    GetItemCategory getItemCategory;
-    auto crateActor = ((ObjKibako2*)thisx);
-    bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-    int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-
-    int isVanilla = !csmc || (requiresStoneAgony && !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY));
-
-    if (isVanilla) {
-        Gfx_DrawDListOpa(play, (Gfx*)gLargeRandoCrateDL);
-        return;
-    }
-
     const auto crateIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
-    if (crateIdentity == nullptr) {
+    if (!Randomizer_IsContainerStyleShown() || crateIdentity == nullptr) {
         Gfx_DrawDListOpa(play, (Gfx*)gLargeRandoCrateDL);
         return;
     }
 
     GetItemEntry crateItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(crateIdentity->randomizerCheck, true, GI_NONE);
-    getItemCategory = Randomizer_AdjustItemCategory(crateItem);
-
-    // Change texture
-    switch (getItemCategory) {
+    Gfx* hostDisplayList;
+    switch (Randomizer_AdjustItemCategory(crateItem)) {
         case ITEM_CATEGORY_MAJOR:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeMajorCrateDL);
+            hostDisplayList = (Gfx*)gLargeMajorCrateDL;
             break;
         case ITEM_CATEGORY_SKULLTULA_TOKEN:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeTokenCrateDL);
+            hostDisplayList = (Gfx*)gLargeTokenCrateDL;
             break;
         case ITEM_CATEGORY_SMALL_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeSmallKeyCrateDL);
+            hostDisplayList = (Gfx*)gLargeSmallKeyCrateDL;
             break;
         case ITEM_CATEGORY_BOSS_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeBossKeyCrateDL);
+            hostDisplayList = (Gfx*)gLargeBossKeyCrateDL;
             break;
         case ITEM_CATEGORY_HEALTH:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeHeartCrateDL);
+            hostDisplayList = (Gfx*)gLargeHeartCrateDL;
             break;
         case ITEM_CATEGORY_LESSER:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeMinorCrateDL);
+            hostDisplayList = (Gfx*)gLargeMinorCrateDL;
             break;
         case ITEM_CATEGORY_JUNK:
         default:
-            Gfx_DrawDListOpa(play, (Gfx*)gLargeJunkCrateDL);
+            hostDisplayList = (Gfx*)gLargeJunkCrateDL;
             break;
     }
+    const ContainerPart part = CONTAINER_PART_LARGE_CRATE;
+    Gfx_DrawDListOpa(play, Randomizer_GetContainerPartDL(thisx, part, crateItem, hostDisplayList));
 }
 
 extern "C" void ObjKibako_RandomizerDraw(Actor* thisx, PlayState* play) {
-    GetItemCategory getItemCategory;
-    auto smallCrateActor = ((ObjKibako*)thisx);
-    bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
-    int requiresStoneAgony = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0);
-
-    int isVanilla = !csmc || (requiresStoneAgony && !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY));
-
-    if (isVanilla) {
-        Gfx_DrawDListOpa(play, (Gfx*)gSmallRandoCrateDL);
-        return;
-    }
-
     const auto crateIdentity = ObjectExtension::GetInstance().Get<CheckIdentity>(thisx);
-    if (crateIdentity == nullptr) {
+    if (!Randomizer_IsContainerStyleShown() || crateIdentity == nullptr) {
         Gfx_DrawDListOpa(play, (Gfx*)gSmallRandoCrateDL);
         return;
     }
 
     GetItemEntry smallCrateItem =
         Rando::Context::GetInstance()->GetFinalGIEntry(crateIdentity->randomizerCheck, true, GI_NONE);
-    getItemCategory = Randomizer_AdjustItemCategory(smallCrateItem);
-
-    // Change texture
-    switch (getItemCategory) {
+    Gfx* hostDisplayList;
+    switch (Randomizer_AdjustItemCategory(smallCrateItem)) {
         case ITEM_CATEGORY_MAJOR:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallMajorCrateDL);
+            hostDisplayList = (Gfx*)gSmallMajorCrateDL;
             break;
         case ITEM_CATEGORY_SKULLTULA_TOKEN:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallTokenCrateDL);
+            hostDisplayList = (Gfx*)gSmallTokenCrateDL;
             break;
         case ITEM_CATEGORY_SMALL_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallSmallKeyCrateDL);
+            hostDisplayList = (Gfx*)gSmallSmallKeyCrateDL;
             break;
         case ITEM_CATEGORY_BOSS_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallBossKeyCrateDL);
+            hostDisplayList = (Gfx*)gSmallBossKeyCrateDL;
             break;
         case ITEM_CATEGORY_HEALTH:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallHeartCrateDL);
+            hostDisplayList = (Gfx*)gSmallHeartCrateDL;
             break;
         case ITEM_CATEGORY_LESSER:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallMinorCrateDL);
+            hostDisplayList = (Gfx*)gSmallMinorCrateDL;
             break;
         case ITEM_CATEGORY_JUNK:
         default:
-            Gfx_DrawDListOpa(play, (Gfx*)gSmallJunkCrateDL);
+            hostDisplayList = (Gfx*)gSmallJunkCrateDL;
             break;
     }
+    const ContainerPart part = CONTAINER_PART_SMALL_CRATE;
+    Gfx_DrawDListOpa(play, Randomizer_GetContainerPartDL(thisx, part, smallCrateItem, hostDisplayList));
 }
 
 uint8_t ObjKibako2_RandomizerHoldsItem(ObjKibako2* crateActor, PlayState* play) {
@@ -185,33 +164,76 @@ void ObjKibako_RandomizerSpawnCollectible(ObjKibako* smallCrateActor, PlayState*
     item00->actor.world.rot.y = static_cast<int16_t>(Rand_CenteredFloat(65536.0f));
 }
 
+static CheckIdentity IdentifyCrate(s32 sceneNum, s32 posX, s32 posZ) {
+    CheckIdentity crateIdentity;
+    uint32_t crateSceneNum = sceneNum;
+
+    // pretend night is day to align crates in market and align GF child/adult crates
+    if (sceneNum == SCENE_MARKET_NIGHT) {
+        crateSceneNum = SCENE_MARKET_DAY;
+    } else if (sceneNum == SCENE_GERUDOS_FORTRESS && gPlayState->linkAgeOnLoad == 1 && posX == 310) {
+        if (posZ == -1830) {
+            posZ = -1842;
+        } else if (posZ == -1770) {
+            posZ = -1782;
+        }
+    }
+
+    crateIdentity.randomizerInf = RAND_INF_MAX;
+    crateIdentity.randomizerCheck = RC_UNKNOWN_CHECK;
+
+    s32 actorParams = TWO_ACTOR_PARAMS(posX, posZ);
+
+    Rando::Location* location =
+        OTRGlobals::Instance->gRandomizer->GetCheckObjectFromActor(ACTOR_OBJ_KIBAKO2, crateSceneNum, actorParams);
+
+    IdentifyCheck(&crateIdentity, location);
+
+    return crateIdentity;
+}
+
+static CheckIdentity IdentifySmallCrate(s32 sceneNum, s32 posX, s32 posZ) {
+    CheckIdentity smallCrateIdentity;
+    uint32_t smallCrateSceneNum = sceneNum;
+
+    smallCrateIdentity.randomizerInf = RAND_INF_MAX;
+    smallCrateIdentity.randomizerCheck = RC_UNKNOWN_CHECK;
+
+    s32 actorParams = TWO_ACTOR_PARAMS(posX, posZ);
+
+    Rando::Location* location =
+        OTRGlobals::Instance->gRandomizer->GetCheckObjectFromActor(ACTOR_OBJ_KIBAKO, smallCrateSceneNum, actorParams);
+
+    IdentifyCheck(&smallCrateIdentity, location);
+
+    return smallCrateIdentity;
+}
+
 void ObjKibako2_RandomizerInit(void* actorRef) {
     Actor* actor = static_cast<Actor*>(actorRef);
-    auto logicSetting = RAND_GET_OPTION(RSK_LOGIC_RULES);
+    auto logicSetting = RAND_GET_OPTION(RSK_NO_LOGIC);
 
-    // don't shuffle two OOB crates in GF and don't shuffle child GV/GF crates when not in no logic
+    // don't shuffle the no logic crates when not in no logic
     if (actor->id != ACTOR_OBJ_KIBAKO2 ||
-        (gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS && (s16)actor->world.pos.x == -4051 &&
-         (s16)actor->world.pos.z == -3429) ||
-        (gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS && (s16)actor->world.pos.x == -4571 &&
-         (s16)actor->world.pos.z == -3429) ||
-        (logicSetting.IsNot(RO_LOGIC_NO_LOGIC) &&
-         ((gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS && (s16)actor->world.pos.x == 3443 &&
-           (s16)actor->world.pos.z == -4876) ||
-          (gPlayState->sceneNum == SCENE_GERUDO_VALLEY && (s16)actor->world.pos.x == -764 &&
-           (s16)actor->world.pos.z == 148) ||
-          (gPlayState->sceneNum == SCENE_GERUDO_VALLEY && (s16)actor->world.pos.x == -860 &&
-           (s16)actor->world.pos.z == -125) ||
-          (gPlayState->sceneNum == SCENE_GERUDO_VALLEY && (s16)actor->world.pos.x == -860 &&
-           (s16)actor->world.pos.z == -150) ||
-          (gPlayState->sceneNum == SCENE_GERUDO_VALLEY && (s16)actor->world.pos.x == -860 &&
-           (s16)actor->world.pos.z == -90))))
+        (logicSetting.Is(RO_GENERIC_OFF) && ((gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS &&
+                                              (s16)actor->world.pos.x == -4051 && (s16)actor->world.pos.z == -3429) ||
+                                             (gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS &&
+                                              (s16)actor->world.pos.x == -4571 && (s16)actor->world.pos.z == -3429) ||
+                                             (gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS &&
+                                              (s16)actor->world.pos.x == 3443 && (s16)actor->world.pos.z == -4876) ||
+                                             (gPlayState->sceneNum == SCENE_GERUDO_VALLEY &&
+                                              (s16)actor->world.pos.x == -764 && (s16)actor->world.pos.z == 148) ||
+                                             (gPlayState->sceneNum == SCENE_GERUDO_VALLEY &&
+                                              (s16)actor->world.pos.x == -860 && (s16)actor->world.pos.z == -125) ||
+                                             (gPlayState->sceneNum == SCENE_GERUDO_VALLEY &&
+                                              (s16)actor->world.pos.x == -860 && (s16)actor->world.pos.z == -150) ||
+                                             (gPlayState->sceneNum == SCENE_GERUDO_VALLEY &&
+                                              (s16)actor->world.pos.x == -860 && (s16)actor->world.pos.z == -90))))
         return;
 
     ObjKibako2* crateActor = static_cast<ObjKibako2*>(actorRef);
 
-    auto crateIdentity = OTRGlobals::Instance->gRandomizer->IdentifyCrate(gPlayState->sceneNum, (s16)actor->world.pos.x,
-                                                                          (s16)actor->world.pos.z);
+    auto crateIdentity = IdentifyCrate(gPlayState->sceneNum, (s16)actor->world.pos.x, (s16)actor->world.pos.z);
     ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(crateIdentity));
 }
 
@@ -223,8 +245,7 @@ void ObjKibako_RandomizerInit(void* actorRef) {
 
     ObjKibako* smallCrateActor = static_cast<ObjKibako*>(actorRef);
 
-    auto crateIdentity = OTRGlobals::Instance->gRandomizer->IdentifySmallCrate(
-        gPlayState->sceneNum, (s16)actor->home.pos.x, (s16)actor->home.pos.z);
+    auto crateIdentity = IdentifySmallCrate(gPlayState->sceneNum, (s16)actor->home.pos.x, (s16)actor->home.pos.z);
     ObjectExtension::GetInstance().Set<CheckIdentity>(actor, std::move(crateIdentity));
 }
 
@@ -270,6 +291,17 @@ void RegisterShuffleCrates() {
             *should = true;
         }
     });
+
+    // Prevent the randomized items from the "decoy" crates from immediately despawning
+    COND_VB_SHOULD(VB_ITEM00_KILL, shouldRegister, {
+        if (RAND_GET_OPTION(RSK_NO_LOGIC).Is(RO_GENERIC_ON) && gPlayState->sceneNum == SCENE_GERUDOS_FORTRESS) {
+            EnItem00* item00 = va_arg(args, EnItem00*);
+
+            if (item00->actor.world.pos.x < -3500.0f) {
+                *should &= item00->actor.world.pos.y < -10000.0f;
+            }
+        }
+    });
 }
 
 void Rando::StaticData::RegisterCrateLocations() {
@@ -279,7 +311,7 @@ void Rando::StaticData::RegisterCrateLocations() {
     registered = true;
     // clang-format off
     // Overworld Crates
-    //            Randomizer Check                                 	                        Randomizer Check                                        Quest            Area                           Scene ID                        Params                              Short Name                    	          Hint Text Key                       Vanilla                 Spoiler Collection Check
+    //            Randomizer Check                                                          Randomizer Check                                        Quest            Area                           Scene ID                        Params                              Short Name                                Hint Text Key                       Vanilla                 Spoiler Collection Check
     locationTable[RC_GV_FREESTANDING_POH_CRATE]                           = Location::Crate(RC_GV_FREESTANDING_POH_CRATE,                           RCQUEST_BOTH,    RCAREA_GERUDO_VALLEY,          SCENE_GERUDO_VALLEY,            TWO_ACTOR_PARAMS(-350, 1480),       "Freestanding PoH Crate",                 RHT_CRATE_GERUDO_VALLEY,            RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GV_FREESTANDING_POH_CRATE));
     locationTable[RC_GV_NEAR_COW_CRATE]                                   = Location::Crate(RC_GV_NEAR_COW_CRATE,                                   RCQUEST_BOTH,    RCAREA_GERUDO_VALLEY,          SCENE_GERUDO_VALLEY,            TWO_ACTOR_PARAMS(-449, 123),        "Near Cow Crate",                         RHT_CRATE_GERUDO_VALLEY,            RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GV_NEAR_COW_CRATE));
     locationTable[RC_GF_ABOVE_JAIL_CRATE]                                 = Location::Crate(RC_GF_ABOVE_JAIL_CRATE,                                 RCQUEST_BOTH,    RCAREA_GERUDO_FORTRESS,        SCENE_GERUDOS_FORTRESS,         TWO_ACTOR_PARAMS(51, -2997),        "Above Jail Crate",                       RHT_CRATE_GERUDOS_FORTRESS,         RG_PURPLE_RUPEE,        SpoilerCollectionCheck::RandomizerInf(RAND_INF_GF_ABOVE_JAIL_CRATE));
@@ -360,9 +392,11 @@ void Rando::StaticData::RegisterCrateLocations() {
     locationTable[RC_GV_CRATE_BRIDGE_3]                                 = Location::NLCrate(RC_GV_CRATE_BRIDGE_3,                                   RCQUEST_BOTH,    RCAREA_GERUDO_VALLEY,          SCENE_GERUDO_VALLEY,            TWO_ACTOR_PARAMS(-860, -150),       "Near Bridge Crate 3",                    RHT_CRATE_GERUDO_VALLEY,            RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GV_CRATE_BRIDGE_3));
     locationTable[RC_GV_CRATE_BRIDGE_4]                                 = Location::NLCrate(RC_GV_CRATE_BRIDGE_4,                                   RCQUEST_BOTH,    RCAREA_GERUDO_VALLEY,          SCENE_GERUDO_VALLEY,            TWO_ACTOR_PARAMS(-860, -90),        "Near Bridge Crate 4",                    RHT_CRATE_GERUDO_VALLEY,            RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GV_CRATE_BRIDGE_4));
     locationTable[RC_GF_NORTH_TARGET_CHILD_CRATE]                       = Location::NLCrate(RC_GF_NORTH_TARGET_CHILD_CRATE,                         RCQUEST_BOTH,    RCAREA_GERUDO_FORTRESS,        SCENE_GERUDOS_FORTRESS,         TWO_ACTOR_PARAMS(3443, -4876),      "North Target Child Crate",               RHT_CRATE_GERUDOS_FORTRESS,         RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GF_NORTH_TARGET_CHILD_CRATE));
+    locationTable[RC_GF_FAR_AWAY_CRATE_CHILD]                           = Location::NLCrate(RC_GF_FAR_AWAY_CRATE_CHILD,                             RCQUEST_BOTH,    RCAREA_GERUDO_FORTRESS,        SCENE_GERUDOS_FORTRESS,         TWO_ACTOR_PARAMS(-4571, -3429),     "Far Away Crate Child",                   RHT_CRATE_GERUDOS_FORTRESS,         RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GF_FAR_AWAY_CRATE_CHILD));
+    locationTable[RC_GF_FAR_AWAY_CRATE_ADULT]                           = Location::NLCrate(RC_GF_FAR_AWAY_CRATE_ADULT,                             RCQUEST_BOTH,    RCAREA_GERUDO_FORTRESS,        SCENE_GERUDOS_FORTRESS,         TWO_ACTOR_PARAMS(-4051, -3429),     "Far Away Crate Adult",                   RHT_CRATE_GERUDOS_FORTRESS,         RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GF_FAR_AWAY_CRATE_ADULT));
 
     // MQ Crates
-    //            Randomizer Check                                 	                        Randomizer Check                                        Quest            Area                           Scene ID                        Params                              Short Name                    	                Hint Text Key                       Vanilla                 Spoiler Collection Check
+    //            Randomizer Check                                                          Randomizer Check                                        Quest            Area                           Scene ID                        Params                              Short Name                                      Hint Text Key                       Vanilla                 Spoiler Collection Check
     locationTable[RC_DEKU_TREE_MQ_LOBBY_CRATE]                            = Location::Crate(RC_DEKU_TREE_MQ_LOBBY_CRATE,                            RCQUEST_MQ,      RCAREA_DEKU_TREE,              SCENE_DEKU_TREE,                TWO_ACTOR_PARAMS(279, 333),         "MQ Lobby Crate",                         RHT_CRATE_DEKU_TREE,                RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_DEKU_TREE_MQ_LOBBY_CRATE));
     locationTable[RC_DEKU_TREE_MQ_SLINGSHOT_ROOM_CRATE_1]                 = Location::Crate(RC_DEKU_TREE_MQ_SLINGSHOT_ROOM_CRATE_1,                 RCQUEST_MQ,      RCAREA_DEKU_TREE,              SCENE_DEKU_TREE,                TWO_ACTOR_PARAMS(-805, -62),        "MQ Slingshot Room Crate 1",              RHT_CRATE_DEKU_TREE,                RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_DEKU_TREE_MQ_SLINGSHOT_ROOM_CRATE_1));
     locationTable[RC_DEKU_TREE_MQ_SLINGSHOT_ROOM_CRATE_2]                 = Location::Crate(RC_DEKU_TREE_MQ_SLINGSHOT_ROOM_CRATE_2,                 RCQUEST_MQ,      RCAREA_DEKU_TREE,              SCENE_DEKU_TREE,                TWO_ACTOR_PARAMS(-805, -2),         "MQ Slingshot Room Crate 2",              RHT_CRATE_DEKU_TREE,                RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_DEKU_TREE_MQ_SLINGSHOT_ROOM_CRATE_2));
@@ -505,7 +539,7 @@ void Rando::StaticData::RegisterCrateLocations() {
     locationTable[RC_GERUDO_TRAINING_GROUND_MQ_MAZE_CRATE]                = Location::Crate(RC_GERUDO_TRAINING_GROUND_MQ_MAZE_CRATE,                RCQUEST_MQ,      RCAREA_GERUDO_TRAINING_GROUND, SCENE_GERUDO_TRAINING_GROUND,   TWO_ACTOR_PARAMS(-59, -1598),       "MQ Maze Crate",                          RHT_CRATE_GERUDO_TRAINING_GROUND,   RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_GERUDO_TRAINING_GROUND_MQ_MAZE_CRATE));
 
     // Small Crates
-    //            Randomizer Check                                 	            Randomizer Check                                                     Quest            Area                           Scene ID                        Params                              Short Name                    	                Hint Text Key                       Vanilla                 Spoiler Collection Check
+    //            Randomizer Check                                              Randomizer Check                                                     Quest            Area                           Scene ID                        Params                              Short Name                                     Hint Text Key                       Vanilla                 Spoiler Collection Check
     locationTable[RC_JABU_JABUS_BELLY_PLATFORM_ROOM_SMALL_CRATE_1]      = Location::SmallCrate(RC_JABU_JABUS_BELLY_PLATFORM_ROOM_SMALL_CRATE_1,      RCQUEST_VANILLA, RCAREA_JABU_JABUS_BELLY,       SCENE_JABU_JABU,                TWO_ACTOR_PARAMS(-141, -1945),      "Platform Room Small Crate 1",            RHT_CRATE_JABU_JABU,                RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_JABU_JABUS_BELLY_PLATFORM_ROOM_SMALL_CRATE_1));
     locationTable[RC_JABU_JABUS_BELLY_PLATFORM_ROOM_SMALL_CRATE_2]      = Location::SmallCrate(RC_JABU_JABUS_BELLY_PLATFORM_ROOM_SMALL_CRATE_2,      RCQUEST_VANILLA, RCAREA_JABU_JABUS_BELLY,       SCENE_JABU_JABU,                TWO_ACTOR_PARAMS(-189, -1925),      "Platform Room Small Crate 2",            RHT_CRATE_JABU_JABU,                RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_JABU_JABUS_BELLY_PLATFORM_ROOM_SMALL_CRATE_2));
     locationTable[RC_FIRE_TEMPLE_AFTER_HAMMER_SMALL_CRATE_1]            = Location::SmallCrate(RC_FIRE_TEMPLE_AFTER_HAMMER_SMALL_CRATE_1,            RCQUEST_VANILLA, RCAREA_FIRE_TEMPLE,            SCENE_FIRE_TEMPLE,              TWO_ACTOR_PARAMS(-2030, -1172),     "After Hammer Small Crate 1",             RHT_CRATE_FIRE_TEMPLE,              RG_GREEN_RUPEE,         SpoilerCollectionCheck::RandomizerInf(RAND_INF_FIRE_TEMPLE_AFTER_HAMMER_SMALL_CRATE_1));

@@ -2,12 +2,12 @@
 
 #include <cstddef>
 #include <vector>
-#include <stdint.h>
-#include "../randomizerTypes.h"
+#include "soh/Enhancements/randomizer/randomizerEnums.h"
 
 class ItemLocation;
 
-void AddItemToPool(std::vector<RandomizerGet>& pool, const RandomizerGet item, size_t count = 1);
+void AddItemToPool(RandomizerGet item, int plentifulCount, size_t balancedCount, size_t scarceCount = 1,
+                   size_t minimalCount = 1, bool iceTrapModel = true);
 RandomizerGet GetJunkItem();
 void GenerateItemPool();
 
