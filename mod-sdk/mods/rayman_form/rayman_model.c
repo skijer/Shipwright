@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "rayman_parts.h"
 #include "rayman_rom.h"
 
 #define VERTEX_BUFFER_SLOTS 32
@@ -30,6 +31,13 @@
 #define GLOVE_MATERIAL_RIGHT 0x801B
 #define GOLD_GLOVE_FRAME 1
 #define TEXTURE_ENTRY_SIZE 4
+// As many players' chests as keep their own colour at once.
+#define MAX_CHESTS 32
+#define CHEST_TEXTURE_SIZE 32
+// The purple of Rayman's chest: green this share of red at most, blue this share at least; the brightest is this red.
+#define PURPLE_GREEN_MAX 0.7f
+#define PURPLE_BLUE_MIN 0.7f
+#define PURPLE_FULL_LIGHT 110.0f
 #define MATERIAL_TEXTURES 12
 #define MATERIAL_TEXTURE_COUNT 14
 #define NORMAL_UNIT 127.0f
@@ -87,6 +95,7 @@ typedef struct DisplayListBuilder {
     // Every material blended, so a faded figure lets the scene show through its opaque parts too.
     bool isFading;
     bool hasGoldenGloves;
+    const uint32_t* chestTexels;
     // The part is drawn mirrored, which turns its triangles inside out unless they are wound the other way.
     bool isMirrored;
 } DisplayListBuilder;
@@ -172,7 +181,18 @@ typedef struct FigureBuild {
     ElementGeometry geometry;
     bool hasSprites;
     bool hasGoldenGloves;
+    // The painted chest texture; with it only the parts that wear it are built.
+    const uint32_t* chestTexels;
 } FigureBuild;
+
+// Rayman's torso objects over a chest texture of their own, repainted in place when another player takes the slot.
+typedef struct PaintedChest {
+    RaymanFigure figure;
+    Color_RGB8 color;
+    uint32_t lastFrame;
+    bool isBuilt;
+    uint32_t texels[CHEST_TEXTURE_SIZE * CHEST_TEXTURE_SIZE];
+} PaintedChest;
 
 // A camera-facing sprite unfolded from its quarter texture. One RGBA32 texel per word: the renderer reads an odd
 // texture address as a segmented one.
@@ -203,7 +223,8 @@ static RaymanFigure sRayman;
 static RaymanFigure sGoldenRayman;
 static bool sIsLoaded;
 static bool sIsGoldenLoaded;
-static bool sHasGoldenGloves;
+static PaintedChest sChests[MAX_CHESTS];
+static PartMaterial sChestMaterial;
 static CachedFigure sFigures[MAX_FIGURES];
 static CombinedTexture* sCombinedTextures;
 static uint32_t sCombinedTextureCount;
@@ -672,6 +693,19 @@ static void MapChrome(ElementGeometry* geometry, uint16_t materialIndex, const P
     }
 }
 
+static bool IsChestTexture(const PartMaterial* material) {
+    return material->hasTexture && material->width == CHEST_TEXTURE_SIZE && material->height == CHEST_TEXTURE_SIZE;
+}
+
+// Keeps the original at hand for the repaints of this chest.
+static void WearPaintedChest(const uint32_t* texels, PartMaterial* material) {
+    sChestMaterial = *material;
+    material->texels = texels;
+    material->palette = NULL;
+    material->format = G_IM_FMT_RGBA;
+    material->size = G_IM_SIZ_32b;
+}
+
 static void BuildElement(DisplayListBuilder* builder, uint16_t elementIndex, bool isLit, ElementGeometry* geometry) {
     const uint32_t element = RaymanRom_Find(RAYMAN_TYPE_ELEMENT_TRIANGLES, elementIndex);
 
@@ -696,6 +730,9 @@ static void BuildElement(DisplayListBuilder* builder, uint16_t elementIndex, boo
     ReplayCommands(At(commands), commandCount, At(vertices), vertexCount, geometry);
     if (isGoldGlove) {
         MapChrome(geometry, materialIndex, &material, isLit);
+    }
+    if (builder->chestTexels != NULL && IsChestTexture(&material)) {
+        WearPaintedChest(builder->chestTexels, &material);
     }
     EmitMaterial(builder, &material, isLit, false);
     EmitTriangles(builder, geometry);
@@ -812,6 +849,7 @@ static Gfx* BuildTriangleList(FigureBuild* build, uint32_t object, uint32_t list
     builder.owner = build->figure;
     builder.isFading = isFading;
     builder.hasGoldenGloves = build->hasGoldenGloves;
+    builder.chestTexels = build->chestTexels;
     builder.isMirrored = IsMirrored(part);
     for (uint16_t index = 0; index < elementCount; index++) {
         const uint8_t* entry = At(list + index * VISUAL_LIST_ENTRY_SIZE);
@@ -1059,6 +1097,10 @@ static void ReadObjectScale(uint16_t scaleIndex, float* scale) {
     }
 }
 
+static bool IsTorso(int16_t object) {
+    return RaymanParts_GetGroup(object) == RAYMAN_PART_TORSO && RaymanParts_IsAnchor(object);
+}
+
 static void BuildParts(FigureBuild* build, uint32_t objectsTable) {
     RaymanFigure* figure = build->figure;
     const uint32_t data = RaymanRom_Find(RAYMAN_TYPE_OBJECTS_TABLE_DATA, Rayman_ReadU16(At(objectsTable)));
@@ -1073,7 +1115,7 @@ static void BuildParts(FigureBuild* build, uint32_t objectsTable) {
         const uint8_t* entry = At(data + index * OBJECTS_ENTRY_SIZE);
         const uint16_t physical = Rayman_ReadU16(entry + 4);
 
-        if (Rayman_ReadU16(entry) != 0) {
+        if (Rayman_ReadU16(entry) != 0 || (build->chestTexels != NULL && !IsTorso((int16_t)index))) {
             continue;
         }
         ReadObjectScale(Rayman_ReadU16(entry + OBJECTS_ENTRY_SCALE), figure->parts[index].objectScale);
@@ -1103,25 +1145,89 @@ bool RaymanModel_LoadOnce(void) {
     static bool sIsTried = false;
     FigureBuild build = { &sRayman, { 0 }, false, false };
 
-    if (sIsTried) {
+    if (sIsTried || !RaymanRom_IsLoaded()) {
         return sIsLoaded;
     }
     sIsTried = true;
-    sIsLoaded = RaymanRom_IsLoaded() && BuildFigure(&build, RAYMAN_FAMILY, RAYMAN_NO_INDEX);
+    sIsLoaded = BuildFigure(&build, RAYMAN_FAMILY, RAYMAN_NO_INDEX);
     return sIsLoaded;
 }
 
 // The golden Rayman is a second build of the whole figure, made the first time the gloves turn gold.
-void RaymanModel_SetGoldenGloves(bool hasGoldenGloves) {
+static const RaymanFigure* ChooseRayman(bool hasGoldenGloves) {
     static bool sIsGoldenTried = false;
     FigureBuild build = { &sGoldenRayman, { 0 }, false, true };
 
-    sHasGoldenGloves = hasGoldenGloves;
-    if (!hasGoldenGloves || sIsGoldenTried || !sIsLoaded) {
-        return;
+    if (!hasGoldenGloves) {
+        return &sRayman;
     }
-    sIsGoldenTried = true;
-    sIsGoldenLoaded = BuildFigure(&build, RAYMAN_FAMILY, RAYMAN_NO_INDEX);
+    if (!sIsGoldenTried) {
+        sIsGoldenTried = true;
+        sIsGoldenLoaded = BuildFigure(&build, RAYMAN_FAMILY, RAYMAN_NO_INDEX);
+    }
+    return sIsGoldenLoaded ? &sGoldenRayman : &sRayman;
+}
+
+static bool IsPurple(const uint8_t* rgba) {
+    return rgba[1] <= rgba[0] * PURPLE_GREEN_MAX && rgba[2] >= rgba[0] * PURPLE_BLUE_MIN;
+}
+
+// The white ring and the red belt keep their colours.
+static void PaintChest(PaintedChest* chest, Color_RGB8 color) {
+    chest->color = color;
+    for (uint32_t index = 0; index < ARRAY_COUNT(chest->texels); index++) {
+        uint8_t* rgba = (uint8_t*)&chest->texels[index];
+
+        DecodeTexel(&sChestMaterial, index, rgba);
+        if (IsPurple(rgba)) {
+            const float light = fminf(rgba[0] / PURPLE_FULL_LIGHT, 1.0f);
+
+            rgba[0] = (uint8_t)(color.r * light);
+            rgba[1] = (uint8_t)(color.g * light);
+            rgba[2] = (uint8_t)(color.b * light);
+        }
+    }
+}
+
+static bool IsChestColor(const PaintedChest* chest, const Color_RGB8* color) {
+    return chest->isBuilt && chest->color.r == color->r && chest->color.g == color->g && chest->color.b == color->b;
+}
+
+// The chest already painted so, or the one worn longest ago.
+static PaintedChest* ClaimChest(const Color_RGB8* color) {
+    PaintedChest* oldest = &sChests[0];
+
+    for (int32_t index = 0; index < MAX_CHESTS; index++) {
+        if (IsChestColor(&sChests[index], color)) {
+            return &sChests[index];
+        }
+        if (sChests[index].lastFrame < oldest->lastFrame) {
+            oldest = &sChests[index];
+        }
+    }
+    return oldest;
+}
+
+static const RaymanFigure* DressChest(PlayState* play, const Color_RGB8* color) {
+    PaintedChest* chest = ClaimChest(color);
+
+    chest->lastFrame = play->state.frames;
+    if (!chest->isBuilt) {
+        FigureBuild build = { .figure = &chest->figure, .chestTexels = chest->texels };
+
+        chest->isBuilt = BuildFigure(&build, RAYMAN_FAMILY, RAYMAN_NO_INDEX) && sChestMaterial.hasTexture;
+        if (!chest->isBuilt) {
+            return NULL;
+        }
+        PaintChest(chest, *color);
+    } else if (!IsChestColor(chest, color)) {
+        PaintChest(chest, *color);
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPInvalidateTexCache(POLY_OPA_DISP++, (uintptr_t)chest->texels);
+    CLOSE_DISPS(play->state.gfxCtx);
+    return &chest->figure;
 }
 
 static CachedLook* ClaimLook(uint16_t index, bool isMaterial) {
@@ -1562,6 +1668,19 @@ static bool IsDrawablePart(const RaymanFigure* figure, int32_t object) {
            (figure->parts[object].displayList != NULL || figure->parts[object].spriteCount > 0);
 }
 
+// `chest` holds the objects drawn instead of the figure's own; NULL for none.
+static void DrawFigureParts(const DrawPlacement* placement, const RaymanFigure* figure, const RaymanFigure* chest,
+                            const RaymanPose* pose) {
+    for (uint32_t channel = 0; channel < pose->channelCount; channel++) {
+        const int16_t object = pose->objectIndex[channel];
+        const RaymanFigure* worn = (chest != NULL && IsDrawablePart(chest, object)) ? chest : figure;
+
+        if (IsDrawablePart(worn, object)) {
+            DrawObject(placement, &worn->parts[object], &pose->world[channel]);
+        }
+    }
+}
+
 void RaymanModel_DrawFigure(PlayState* play, const RaymanFigure* figure, const RaymanPose* pose, Vec3f position,
                             int16_t yaw, float size, float alpha) {
     if (figure == NULL) {
@@ -1574,13 +1693,7 @@ void RaymanModel_DrawFigure(PlayState* play, const RaymanFigure* figure, const R
     DrawPlacement placement = { play, position, yaw, size, isFading ? &POLY_XLU_DISP : &POLY_OPA_DISP, isFading };
 
     BeginFigure(placement.displayList, alpha);
-    for (uint32_t channel = 0; channel < pose->channelCount; channel++) {
-        const int16_t object = pose->objectIndex[channel];
-
-        if (IsDrawablePart(figure, object)) {
-            DrawObject(&placement, &figure->parts[object], &pose->world[channel]);
-        }
-    }
+    DrawFigureParts(&placement, figure, NULL, pose);
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
@@ -1605,12 +1718,24 @@ void RaymanModel_DrawPart(PlayState* play, const RaymanFigure* figure, uint32_t 
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-void RaymanModel_DrawPose(PlayState* play, const RaymanPose* pose, Vec3f position, int16_t yaw, float alpha) {
-    const RaymanFigure* figure = (sHasGoldenGloves && sIsGoldenLoaded) ? &sGoldenRayman : &sRayman;
-
-    if (sIsLoaded) {
-        RaymanModel_DrawFigure(play, figure, pose, position, yaw, 1.0f, alpha);
+void RaymanModel_DrawPose(PlayState* play, const RaymanPose* pose, Vec3f position, int16_t yaw,
+                          const RaymanLook* look) {
+    if (!sIsLoaded) {
+        return;
     }
+
+    const RaymanFigure* figure = ChooseRayman(look->hasGoldenGloves);
+    const RaymanFigure* chest = (look->chestColor != NULL) ? DressChest(play, look->chestColor) : NULL;
+
+    OPEN_DISPS(play->state.gfxCtx);
+
+    const bool isFading = look->alpha < 1.0f;
+    const DrawPlacement placement = { play, position, yaw, 1.0f, isFading ? &POLY_XLU_DISP : &POLY_OPA_DISP, isFading };
+
+    BeginFigure(placement.displayList, look->alpha);
+    DrawFigureParts(&placement, figure, chest, pose);
+
+    CLOSE_DISPS(play->state.gfxCtx);
 }
 
 Vec3f RaymanModel_GetChannelPoint(const RaymanPose* pose, uint32_t channel, Vec3f local, Vec3f position, int16_t yaw) {

@@ -48,6 +48,7 @@ typedef bool (*MmSfxPlayFunc)(uint16_t sfxId, Vec3f* pos);
 #define BACK_SWORD_X 1714.0f
 #define BACK_SWORD_Y (-310.0f)
 #define BACK_SWORD_Z 78.0f
+#define EXTRA_SUPER_ATTACK_SERVICE "boss.super_attack.extra"
 #define SLASH_DMG_FLAGS DMG_SLASH_GIANT
 #define JUMP_DMG_FLAGS DMG_JUMP_GIANT
 #define LUNGE_SPEED 15.0f
@@ -1363,8 +1364,43 @@ static u8 GetSuperAttackDamage(PlayState* play) {
     return BEAM_DAMAGE;
 }
 
+// The game keeps one provider, so another mod's super attack (Banjo-Tooie's Golden Goliath) is asked from here.
+static const SOHBossSuperAttack* FindActiveExtraAttack(PlayState* play) {
+    const SOHBossSuperAttack* extra = sApi->FindService(EXTRA_SUPER_ATTACK_SERVICE);
+
+    return (extra != NULL && extra->isFormActive(play)) ? extra : NULL;
+}
+
+static bool IsAnyStriking(PlayState* play) {
+    const SOHBossSuperAttack* extra = FindActiveExtraAttack(play);
+
+    return extra != NULL ? extra->isStriking(play) : IsSwinging(play);
+}
+
+static bool IsAnySuperFormActive(PlayState* play) {
+    return FindActiveExtraAttack(play) != NULL || IsSuperFormActive(play);
+}
+
+static bool DoesAnySuperAttackReach(PlayState* play, Vec3f* targetPos, f32 range) {
+    const SOHBossSuperAttack* extra = FindActiveExtraAttack(play);
+
+    return extra != NULL ? extra->reaches(play, targetPos, range) : DoesSuperAttackReach(play, targetPos, range);
+}
+
+static f32 GetAnySuperAttackReach(PlayState* play) {
+    const SOHBossSuperAttack* extra = FindActiveExtraAttack(play);
+
+    return extra != NULL ? extra->getReach(play) : GetSuperAttackReach(play);
+}
+
+static u8 GetAnySuperAttackDamage(PlayState* play) {
+    const SOHBossSuperAttack* extra = FindActiveExtraAttack(play);
+
+    return extra != NULL ? extra->getDamage(play) : GetSuperAttackDamage(play);
+}
+
 static const SOHBossSuperAttack sBossSuperAttack = {
-    IsSwinging, IsSuperFormActive, DoesSuperAttackReach, GetSuperAttackReach, GetSuperAttackDamage,
+    IsAnyStriking, IsAnySuperFormActive, DoesAnySuperAttackReach, GetAnySuperAttackReach, GetAnySuperAttackDamage,
 };
 
 static void PublishBossSuperAttack(void) {

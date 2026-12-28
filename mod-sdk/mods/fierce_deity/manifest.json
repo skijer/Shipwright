@@ -1,7 +1,7 @@
 {
     "name": "fierce_deity",
     "author": "Skijer",
-    "version": "1.0",
+    "version": "1.0.1",
     "dependencies": [
         "mm_assets"
     ],

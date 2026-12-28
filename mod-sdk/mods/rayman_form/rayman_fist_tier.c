@@ -180,10 +180,6 @@ static void MigrateChargedFistOption(void) {
     CVarClear(LEGACY_CHARGED_FIST_CVAR);
 }
 
-static void FollowGoldenGloves(void) {
-    RaymanModel_SetGoldenGloves(RaymanFistTier_Get() == RAYMAN_FIST_TIER_GOLDEN);
-}
-
 void RaymanFistTier_Register(const SOHModApi* api) {
     sApi = api;
     MigrateChargedFistOption();
@@ -195,5 +191,4 @@ void RaymanFistTier_Register(const SOHModApi* api) {
     if (sHasRandoFlags && SOH_MOD_API_HAS(api, SetCustomItemOwned)) {
         RegisterProgressiveItem();
     }
-    SOH_REGISTER_HOOK(api, OnGameFrameUpdate, FollowGoldenGloves);
 }

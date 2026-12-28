@@ -1,10 +1,11 @@
 {
     "name": "rayman_form",
     "author": "Skijer",
-    "version": "0.0.2",
+    "version": "0.0.3",
     "description": "Play as Rayman with Rayman 2's model, animations and moves, read from your own Rayman 2: The Great Escape (USA) N64 ROM.",
     "permissions": [
-        "files"
+        "files",
+        "network"
     ],
     "display_name": "Rayman Form"
 }

@@ -177,3 +177,7 @@ RaymanFace RaymanFace_Update(PlayState* play, Player* player) {
     sClock.deadSeconds = (player->stateFlags1 & PLAYER_STATE1_DEAD) ? sClock.deadSeconds + delta : 0.0f;
     return face;
 }
+
+RaymanFace RaymanFace_ReadPeer(PlayState* play, Player* player) {
+    return ChooseFace(play, player);
+}

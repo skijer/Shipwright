@@ -19,6 +19,8 @@
 #include "rayman_mask.h"
 #include "rayman_model.h"
 #include "rayman_moves.h"
+#include "rayman_net.h"
+#include "rayman_peer.h"
 #include "rayman_pose_blend.h"
 #include "rayman_powerups.h"
 #include "rayman_retarget.h"
@@ -1543,6 +1545,7 @@ void RaymanBody_Reset(PlayState* play, Player* player) {
     sBody.sceneId = NO_SCENE;
     sBody.hasPose = false;
     sHasPendingHurt = false;
+    RaymanNet_Withdraw();
 }
 
 void RaymanBody_Appear(void) {
@@ -1707,21 +1710,43 @@ static const RaymanShownPose* ChoosePose(PlayState* play, Player* player) {
     return &sShown;
 }
 
+static bool HasGoldenGloves(void) {
+    return RaymanFistTier_Get() == RAYMAN_FIST_TIER_GOLDEN;
+}
+
+static void ShareAnim(void) {
+    const RaymanNetAnim shown = { .anim = sBody.anim.id,
+                                  .frame = sBody.anim.frame,
+                                  .framesPerTick = sBody.anim.hasEnded ? 0.0f : GetLocomotionFrames(),
+                                  .loops = sBody.anim.loops,
+                                  .followsLink = sBody.isRetargeting,
+                                  .hasGoldenGloves = HasGoldenGloves() };
+
+    RaymanNet_Publish(&shown);
+}
+
 void RaymanBody_Draw(PlayState* play, Player* player) {
     if (player != GET_PLAYER(play)) {
+        RaymanPeer_Draw(play, player);
         return;
     }
     PlaceLinkBodyParts(player);
     if (!sBody.hasPose || (player->stateFlags2 & PLAYER_STATE2_DISABLE_DRAW)) {
         return;
     }
+    ShareAnim();
+
+    Color_RGB8 color;
     const bool isTranslucent = player->invincibilityTimer > 0 && sBody.move != MOVE_HURT;
     const RaymanShownPose* shown = ChoosePose(play, player);
 
     const RaymanPose* drawnPose = RaymanItems_ChooseDrawnPose(player, &shown->pose);
 
-    RaymanModel_DrawPose(play, drawnPose, player->actor.world.pos, shown->yaw,
-                         isTranslucent ? HURT_INVULNERABLE_ALPHA : 1.0f);
+    const RaymanLook look = { .alpha = isTranslucent ? HURT_INVULNERABLE_ALPHA : 1.0f,
+                              .hasGoldenGloves = HasGoldenGloves(),
+                              .chestColor = RaymanNet_GetPlayerColor(player, &color) ? &color : NULL };
+
+    RaymanModel_DrawPose(play, drawnPose, player->actor.world.pos, shown->yaw, &look);
     RaymanMask_Draw(play, player, drawnPose, player->actor.world.pos, shown->yaw);
     RaymanLinkHands_Place(&shown->pose, player->actor.world.pos, shown->yaw);
     DrawChargeGlow(play, player);

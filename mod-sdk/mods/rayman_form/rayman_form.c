@@ -19,6 +19,7 @@
 #include "rayman_mask.h"
 #include "rayman_menu.h"
 #include "rayman_music.h"
+#include "rayman_net.h"
 #include "rayman_plum.h"
 #include "rayman_powder_keg.h"
 #include "rayman_powerups.h"
@@ -130,6 +131,7 @@ SOH_MOD_EXPORT void ModInit(void) {
         return;
     }
     RaymanRom_Register(sApi);
+    RaymanNet_Register(sApi);
     RaymanBody_Register(sApi);
     RaymanHurt_Register(sApi);
     RaymanFist_Register(sApi);

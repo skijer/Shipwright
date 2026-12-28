@@ -376,6 +376,10 @@ const uint8_t* RaymanRom_GetShAnims(void) {
     return sRom.shAnims;
 }
 
+uint32_t RaymanRom_GetShAnimsSize(void) {
+    return CUT_TABLE_START - SH_ANIMS_START;
+}
+
 const uint8_t* RaymanRom_GetCutTable(void) {
     return sRom.cutTable;
 }

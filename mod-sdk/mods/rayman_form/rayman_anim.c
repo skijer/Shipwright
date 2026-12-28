@@ -259,8 +259,12 @@ static RaymanAnimation* DecodeAnimation(uint16_t shAnim) {
     return animation;
 }
 
+static uint32_t GetAnimationCount(void) {
+    return RaymanRom_GetShAnimsSize() / SH_ANIM_SIZE;
+}
+
 static const RaymanAnimation* GetAnimation(uint16_t shAnim) {
-    const uint32_t shAnimCount = (uint32_t)(RaymanRom_GetCutTable() - RaymanRom_GetShAnims()) / SH_ANIM_SIZE;
+    const uint32_t shAnimCount = GetAnimationCount();
 
     if (shAnim >= shAnimCount) {
         return NULL;
@@ -278,7 +282,11 @@ static const RaymanAnimation* GetAnimation(uint16_t shAnim) {
     return sAnimations[shAnim];
 }
 
+// Another player's game may send any number, so an unknown animation has no frames.
 uint16_t RaymanAnim_GetFrameCount(uint16_t shAnim) {
+    if (shAnim >= GetAnimationCount()) {
+        return 0;
+    }
     return Rayman_ReadU16(RaymanRom_GetShAnims() + shAnim * SH_ANIM_SIZE);
 }
 

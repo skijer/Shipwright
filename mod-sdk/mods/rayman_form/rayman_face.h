@@ -7,5 +7,7 @@
 
 // Advances the face's timers by one frame; call once a frame.
 RaymanFace RaymanFace_Update(PlayState* play, Player* player);
+// The face of another player in the network room, on the same clock without moving it on.
+RaymanFace RaymanFace_ReadPeer(PlayState* play, Player* player);
 
 #endif

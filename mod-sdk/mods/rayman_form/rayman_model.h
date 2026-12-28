@@ -26,8 +26,16 @@ typedef struct RaymanFigureState {
 
 // Builds every body part's display list from the ROM once; true when Rayman can be drawn.
 bool RaymanModel_LoadOnce(void);
-// Draws the pose with its feet at `position`, facing `yaw`; alpha below 1 draws him faded in the translucent pass.
-void RaymanModel_DrawPose(PlayState* play, const RaymanPose* pose, Vec3f position, int16_t yaw, float alpha);
+// How a Rayman is dressed this frame. Alpha below 1 draws him faded in the translucent pass.
+typedef struct RaymanLook {
+    float alpha;
+    bool hasGoldenGloves;
+    // The player's colour on his chest, or NULL for his own purple.
+    const Color_RGB8* chestColor;
+} RaymanLook;
+
+// Draws the pose with its feet at `position`, facing `yaw`.
+void RaymanModel_DrawPose(PlayState* play, const RaymanPose* pose, Vec3f position, int16_t yaw, const RaymanLook* look);
 // Any character of any level, built once and shared; each call takes a reference that ReleaseFigure gives back.
 // NULL when it is not in the ROM. Unreferenced figures are freed when the cache needs their slot.
 const RaymanFigure* RaymanModel_LoadFigure(const char* levelName, uint16_t familyIndex);
@@ -53,8 +61,6 @@ const RaymanGlow* RaymanModel_GetMaterialGlow(uint16_t visualMaterial);
 bool RaymanModel_PaintLookIcon(uint16_t objectsTable, uint8_t* icon);
 // Paints a frame of a visual material (a HUD icon, a lum) into the same icon; a quarter sprite is unfolded first.
 bool RaymanModel_PaintMaterialIcon(uint16_t visualMaterial, uint16_t frame, bool isQuarter, uint8_t* icon);
-// Draws Rayman with the golden fist's gold gloves from now on, or with his own again.
-void RaymanModel_SetGoldenGloves(bool hasGoldenGloves);
 // Where a channel of the pose sits in the game world, for the fist to leave from the hand.
 Vec3f RaymanModel_GetChannelPosition(const RaymanPose* pose, uint32_t channel, Vec3f position, int16_t yaw);
 // The same for a point given in the channel's own Rayman 2 metres.

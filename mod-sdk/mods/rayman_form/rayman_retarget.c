@@ -414,7 +414,7 @@ Vec3f RaymanRetarget_GetLinkLimbInPart(int16_t object) {
     return Subtract(fit->partPoint, Scale(MultiplyAxes(fit->linkMiddle, kPartAxes[part]), 1.0f / scale));
 }
 
-bool RaymanRetarget_BuildPose(PlayState* play, Player* player, RaymanPose* pose) {
+static bool BuildPose(PlayState* play, Player* player, const LimbFits* fits, RaymanPose* pose) {
     static LinkBody sLink;
     Anchor anchors[RAYMAN_PART_GROUP_COUNT];
 
@@ -422,20 +422,38 @@ bool RaymanRetarget_BuildPose(PlayState* play, Player* player, RaymanPose* pose)
         !RaymanLinkSkeleton_GetRest(player, &sLink.rest)) {
         return false;
     }
-    ChooseLimbFits(play, player, &sShownFits);
-    sHasShownFits = true;
-    if (!BuildAnchors(&sLink, &sShownFits, anchors)) {
+    if (!BuildAnchors(&sLink, fits, anchors)) {
         return false;
     }
 
-    const RaymanFace face = RaymanFace_Update(play, player);
+    const RaymanFace face =
+        (player == GET_PLAYER(play)) ? RaymanFace_Update(play, player) : RaymanFace_ReadPeer(play, player);
 
     pose->channelCount = sRest.channelCount;
     for (uint32_t channel = 0; channel < sRest.channelCount; channel++) {
         const int16_t restObject = sRest.objectIndex[channel];
 
         PlaceChannel(&anchors[RaymanParts_GetGroup(restObject)], channel, &pose->world[channel]);
-        pose->objectIndex[channel] = ChooseObject(&sShownFits, restObject, face);
+        pose->objectIndex[channel] = ChooseObject(fits, restObject, face);
     }
     return true;
+}
+
+bool RaymanRetarget_BuildPose(PlayState* play, Player* player, RaymanPose* pose) {
+    ChooseLimbFits(play, player, &sShownFits);
+    sHasShownFits = true;
+    return BuildPose(play, player, &sShownFits, pose);
+}
+
+bool RaymanRetarget_BuildPeerPose(PlayState* play, Player* player, RaymanPose* pose) {
+    LimbFits fits;
+
+    for (int32_t group = RAYMAN_PART_RIGHT_HAND; group < RAYMAN_PART_GROUP_COUNT; group++) {
+        const int32_t part = group - RAYMAN_PART_RIGHT_HAND;
+
+        fits.shape[part] = GetShape(IsHandOpen(player, (RaymanPartGroup)group));
+        fits.fit[part] = *GetFit((RaymanPartGroup)group, fits.shape[part]);
+        fits.scale[part] = 1.0f;
+    }
+    return BuildPose(play, player, &fits, pose);
 }

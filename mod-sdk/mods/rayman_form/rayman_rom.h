@@ -55,6 +55,7 @@ uint32_t RaymanRom_GetRgbaTableStart(void);
 const uint8_t* RaymanRom_GetAnims(void);
 uint32_t RaymanRom_GetAnimsSize(void);
 const uint8_t* RaymanRom_GetShAnims(void);
+uint32_t RaymanRom_GetShAnimsSize(void);
 const uint8_t* RaymanRom_GetCutTable(void);
 
 #endif
